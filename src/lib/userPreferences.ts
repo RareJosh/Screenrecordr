@@ -1,7 +1,8 @@
 import type { ExportFormat, ExportQuality } from "@/lib/exporter";
 import type { AspectRatio } from "@/utils/aspectRatioUtils";
 
-const PREFS_KEY = "openscreen_user_preferences";
+const PREFS_KEY = "screenrecordr_user_preferences";
+const LEGACY_PREFS_KEY = "openscreen_user_preferences";
 
 const VALID_ASPECT_RATIOS: readonly string[] = [
 	"16:9",
@@ -48,7 +49,9 @@ function safeJsonParse(text: string | null): Record<string, unknown> | null {
 export function loadUserPreferences(): UserPreferences {
 	let raw: Record<string, unknown> | null = null;
 	try {
-		raw = safeJsonParse(localStorage.getItem(PREFS_KEY));
+		raw =
+			safeJsonParse(localStorage.getItem(PREFS_KEY)) ??
+			safeJsonParse(localStorage.getItem(LEGACY_PREFS_KEY));
 	} catch {
 		return { ...DEFAULT_PREFS };
 	}
@@ -88,6 +91,7 @@ export function saveUserPreferences(partial: Partial<UserPreferences>): void {
 	const merged = { ...current, ...partial };
 	try {
 		localStorage.setItem(PREFS_KEY, JSON.stringify(merged));
+		localStorage.removeItem(LEGACY_PREFS_KEY);
 	} catch {
 		// localStorage may be unavailable (e.g. private browsing quota exceeded)
 	}

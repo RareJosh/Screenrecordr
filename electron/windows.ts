@@ -21,8 +21,8 @@ export function createHudOverlayWindow(): BrowserWindow {
 	const primaryDisplay = screen.getPrimaryDisplay();
 	const { workArea } = primaryDisplay;
 
-	const windowWidth = 600;
-	const windowHeight = 160;
+	const windowWidth = Math.min(1220, Math.max(980, Math.floor(workArea.width * 0.82)));
+	const windowHeight = Math.min(820, Math.max(700, Math.floor(workArea.height * 0.82)));
 
 	const x = Math.floor(workArea.x + (workArea.width - windowWidth) / 2);
 	const y = Math.floor(workArea.y + workArea.height - windowHeight - 5);
@@ -30,18 +30,18 @@ export function createHudOverlayWindow(): BrowserWindow {
 	const win = new BrowserWindow({
 		width: windowWidth,
 		height: windowHeight,
-		minWidth: 600,
-		maxWidth: 600,
-		minHeight: 160,
-		maxHeight: 160,
+		minWidth: 960,
+		minHeight: 700,
 		x: x,
 		y: y,
 		frame: false,
-		transparent: true,
-		resizable: false,
-		alwaysOnTop: true,
-		skipTaskbar: true,
-		hasShadow: false,
+		title: "Screenrecordr",
+		transparent: false,
+		resizable: true,
+		alwaysOnTop: false,
+		skipTaskbar: false,
+		hasShadow: true,
+		backgroundColor: "#08090B",
 		show: !HEADLESS,
 		webPreferences: {
 			preload: path.join(__dirname, "preload.mjs"),
@@ -90,7 +90,7 @@ export function createEditorWindow(): BrowserWindow {
 		resizable: true,
 		alwaysOnTop: false,
 		skipTaskbar: false,
-		title: "OpenScreen",
+		title: "Screenrecordr",
 		backgroundColor: "#000000",
 		show: !HEADLESS,
 		webPreferences: {
@@ -122,14 +122,18 @@ export function createEditorWindow(): BrowserWindow {
 
 export function createSourceSelectorWindow(): BrowserWindow {
 	const { width, height } = screen.getPrimaryDisplay().workAreaSize;
+	const windowWidth = 860;
+	const windowHeight = 640;
 
 	const win = new BrowserWindow({
-		width: 620,
-		height: 420,
-		minHeight: 350,
-		maxHeight: 500,
-		x: Math.round((width - 620) / 2),
-		y: Math.round((height - 420) / 2),
+		width: windowWidth,
+		height: windowHeight,
+		minWidth: windowWidth,
+		minHeight: windowHeight,
+		maxWidth: windowWidth,
+		maxHeight: windowHeight,
+		x: Math.round((width - windowWidth) / 2),
+		y: Math.round((height - windowHeight) / 2),
 		frame: false,
 		resizable: false,
 		alwaysOnTop: true,

@@ -32,14 +32,13 @@ import type {
 	CursorTelemetryPoint,
 	SpeedRegion,
 	TrimRegion,
-	ZoomFocus,
 	ZoomRegion,
 } from "../types";
 import Item from "./Item";
 import KeyframeMarkers from "./KeyframeMarkers";
 import Row from "./Row";
 import TimelineWrapper from "./TimelineWrapper";
-import { detectZoomDwellCandidates, normalizeCursorTelemetry } from "./zoomSuggestionUtils";
+import { buildZoomSuggestions, type SuggestedZoomRegion } from "./zoomSuggestionUtils";
 
 const ZOOM_ROW_ID = "row-zoom";
 const TRIM_ROW_ID = "row-trim";
@@ -47,8 +46,6 @@ const ANNOTATION_ROW_ID = "row-annotation";
 const SPEED_ROW_ID = "row-speed";
 const FALLBACK_RANGE_MS = 1000;
 const TARGET_MARKER_COUNT = 12;
-const SUGGESTION_SPACING_MS = 1800;
-
 interface TimelineEditorProps {
 	videoDuration: number;
 	currentTime: number;
@@ -56,7 +53,7 @@ interface TimelineEditorProps {
 	cursorTelemetry?: CursorTelemetryPoint[];
 	zoomRegions: ZoomRegion[];
 	onZoomAdded: (span: Span) => void;
-	onZoomSuggested?: (span: Span, focus: ZoomFocus) => void;
+	onZoomSuggested?: (suggestions: SuggestedZoomRegion[]) => void;
 	onZoomSpanChange: (id: string, span: Span) => void;
 	onZoomDelete: (id: string) => void;
 	selectedZoomId: string | null;
@@ -1001,65 +998,44 @@ export default function TimelineEditor({
 			return;
 		}
 
-		const reservedSpans = [...zoomRegions]
-			.map((region) => ({ start: region.startMs, end: region.endMs }))
-			.sort((a, b) => a.start - b.start);
+		const suggestionResult = buildZoomSuggestions({
+			cursorTelemetry,
+			totalMs,
+			defaultDurationMs: defaultDuration,
+			existingZoomRegions: zoomRegions,
+		});
 
-		const normalizedSamples = normalizeCursorTelemetry(cursorTelemetry, totalMs);
+		if (suggestionResult.status === "no-cursor") {
+			toast.info(t("errors.noCursorTelemetry"), {
+				description: t("errors.noCursorTelemetryDescription"),
+			});
+			return;
+		}
 
-		if (normalizedSamples.length < 2) {
+		if (suggestionResult.status === "no-usable") {
 			toast.info(t("errors.noUsableTelemetry"), {
 				description: t("errors.noUsableTelemetryDescription"),
 			});
 			return;
 		}
 
-		const dwellCandidates = detectZoomDwellCandidates(normalizedSamples);
-
-		if (dwellCandidates.length === 0) {
+		if (suggestionResult.status === "no-dwell") {
 			toast.info(t("errors.noDwellMoments"), {
 				description: t("errors.noDwellMomentsDescription"),
 			});
 			return;
 		}
 
-		const sortedCandidates = [...dwellCandidates].sort((a, b) => b.strength - a.strength);
-		const acceptedCenters: number[] = [];
-
-		let addedCount = 0;
-
-		sortedCandidates.forEach((candidate) => {
-			const tooCloseToAccepted = acceptedCenters.some(
-				(center) => Math.abs(center - candidate.centerTimeMs) < SUGGESTION_SPACING_MS,
-			);
-
-			if (tooCloseToAccepted) {
-				return;
-			}
-
-			const centeredStart = Math.round(candidate.centerTimeMs - defaultDuration / 2);
-			const candidateStart = Math.max(0, Math.min(centeredStart, totalMs - defaultDuration));
-			const candidateEnd = candidateStart + defaultDuration;
-			const hasOverlap = reservedSpans.some(
-				(span) => candidateEnd > span.start && candidateStart < span.end,
-			);
-
-			if (hasOverlap) {
-				return;
-			}
-
-			reservedSpans.push({ start: candidateStart, end: candidateEnd });
-			acceptedCenters.push(candidate.centerTimeMs);
-			onZoomSuggested({ start: candidateStart, end: candidateEnd }, candidate.focus);
-			addedCount += 1;
-		});
-
-		if (addedCount === 0) {
+		if (suggestionResult.status === "no-slots") {
 			toast.info(t("errors.noAutoZoomSlots"), {
 				description: t("errors.noAutoZoomSlotsDescription"),
 			});
 			return;
 		}
+
+		onZoomSuggested(suggestionResult.suggestions);
+
+		const addedCount = suggestionResult.suggestions.length;
 
 		toast.success(
 			addedCount === 1

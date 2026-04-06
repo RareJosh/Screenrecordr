@@ -31,6 +31,7 @@ import {
 } from "@/utils/aspectRatioUtils";
 import { ExportDialog } from "./ExportDialog";
 import PlaybackControls from "./PlaybackControls";
+import { type PostRecordFlowStatus, PostRecordSuggestionTray } from "./PostRecordSuggestionTray";
 import {
 	createProjectData,
 	createProjectSnapshot,
@@ -44,6 +45,7 @@ import {
 } from "./projectPersistence";
 import { SettingsPanel } from "./SettingsPanel";
 import TimelineEditor from "./timeline/TimelineEditor";
+import { buildZoomSuggestions, type SuggestedZoomRegion } from "./timeline/zoomSuggestionUtils";
 import {
 	type AnnotationRegion,
 	type CursorTelemetryPoint,
@@ -109,6 +111,7 @@ export default function VideoEditor() {
 	const durationRef = useRef(duration);
 	durationRef.current = duration;
 	const [cursorTelemetry, setCursorTelemetry] = useState<CursorTelemetryPoint[]>([]);
+	const [cursorTelemetryLoaded, setCursorTelemetryLoaded] = useState(false);
 	const [selectedZoomId, setSelectedZoomId] = useState<string | null>(null);
 	const [selectedTrimId, setSelectedTrimId] = useState<string | null>(null);
 	const [selectedSpeedId, setSelectedSpeedId] = useState<string | null>(null);
@@ -130,6 +133,9 @@ export default function VideoEditor() {
 		format: string;
 	} | null>(null);
 	const [isFullscreen, setIsFullscreen] = useState(false);
+	const [freshRecordingSession, setFreshRecordingSession] = useState(false);
+	const [postRecordFlowStatus, setPostRecordFlowStatus] = useState<PostRecordFlowStatus>("hidden");
+	const [pendingSuggestedZooms, setPendingSuggestedZooms] = useState<SuggestedZoomRegion[]>([]);
 
 	const playerContainerRef = useRef<HTMLDivElement>(null);
 	const videoPlaybackRef = useRef<VideoPlaybackRef>(null);
@@ -340,6 +346,8 @@ export default function VideoEditor() {
 							INITIAL_EDITOR_STATE,
 						),
 					);
+					setFreshRecordingSession(true);
+					await window.electronAPI.setCurrentRecordingSession(null);
 					return;
 				}
 
@@ -354,6 +362,7 @@ export default function VideoEditor() {
 					setLastSavedSnapshot(
 						createProjectSnapshot({ screenVideoPath: sourcePath }, INITIAL_EDITOR_STATE),
 					);
+					setFreshRecordingSession(false);
 				} else {
 					setError("No video to load. Please record or select a video.");
 				}
@@ -536,6 +545,7 @@ export default function VideoEditor() {
 
 	useEffect(() => {
 		let mounted = true;
+		setCursorTelemetryLoaded(false);
 
 		async function loadCursorTelemetry() {
 			const sourcePath = currentProjectMedia?.screenVideoPath ?? null;
@@ -543,6 +553,7 @@ export default function VideoEditor() {
 			if (!sourcePath) {
 				if (mounted) {
 					setCursorTelemetry([]);
+					setCursorTelemetryLoaded(true);
 				}
 				return;
 			}
@@ -551,11 +562,13 @@ export default function VideoEditor() {
 				const result = await window.electronAPI.getCursorTelemetry(sourcePath);
 				if (mounted) {
 					setCursorTelemetry(result.success ? result.samples : []);
+					setCursorTelemetryLoaded(true);
 				}
 			} catch (telemetryError) {
 				console.warn("Unable to load cursor telemetry:", telemetryError);
 				if (mounted) {
 					setCursorTelemetry([]);
+					setCursorTelemetryLoaded(true);
 				}
 			}
 		}
@@ -566,6 +579,37 @@ export default function VideoEditor() {
 			mounted = false;
 		};
 	}, [currentProjectMedia]);
+
+	const appendSuggestedZooms = useCallback(
+		(suggestions: SuggestedZoomRegion[]) => {
+			if (suggestions.length === 0) {
+				return [];
+			}
+
+			let firstId: string | null = null;
+			const newRegions: ZoomRegion[] = suggestions.map(({ span, focus }) => {
+				const id = `zoom-${nextZoomIdRef.current++}`;
+				if (!firstId) {
+					firstId = id;
+				}
+
+				return {
+					id,
+					startMs: Math.round(span.start),
+					endMs: Math.round(span.end),
+					depth: DEFAULT_ZOOM_DEPTH,
+					focus: clampFocusToDepth(focus, DEFAULT_ZOOM_DEPTH),
+				};
+			});
+
+			pushState((prev) => ({ zoomRegions: [...prev.zoomRegions, ...newRegions] }));
+			setSelectedZoomId(firstId);
+			setSelectedTrimId(null);
+			setSelectedAnnotationId(null);
+			return newRegions;
+		},
+		[pushState],
+	);
 
 	function togglePlayPause() {
 		const playback = videoPlaybackRef.current;
@@ -640,22 +684,90 @@ export default function VideoEditor() {
 	);
 
 	const handleZoomSuggested = useCallback(
-		(span: Span, focus: ZoomFocus) => {
-			const id = `zoom-${nextZoomIdRef.current++}`;
-			const newRegion: ZoomRegion = {
-				id,
-				startMs: Math.round(span.start),
-				endMs: Math.round(span.end),
-				depth: DEFAULT_ZOOM_DEPTH,
-				focus: clampFocusToDepth(focus, DEFAULT_ZOOM_DEPTH),
-			};
-			pushState((prev) => ({ zoomRegions: [...prev.zoomRegions, newRegion] }));
-			setSelectedZoomId(id);
-			setSelectedTrimId(null);
-			setSelectedAnnotationId(null);
+		(suggestions: SuggestedZoomRegion[]) => {
+			appendSuggestedZooms(suggestions);
 		},
-		[pushState],
+		[appendSuggestedZooms],
 	);
+
+	useEffect(() => {
+		if (!freshRecordingSession || loading || !cursorTelemetryLoaded || duration <= 0) {
+			return;
+		}
+
+		if (postRecordFlowStatus !== "hidden") {
+			return;
+		}
+
+		let cancelled = false;
+		setPostRecordFlowStatus("ready");
+
+		const readyTimer = window.setTimeout(() => {
+			if (cancelled) return;
+			setPostRecordFlowStatus("analyzing");
+
+			const totalMs = Math.max(1, Math.round(duration * 1000));
+			const defaultDurationMs = Math.min(Math.max(1000, Math.round(totalMs * 0.05)), totalMs);
+			const result = buildZoomSuggestions({
+				cursorTelemetry,
+				totalMs,
+				defaultDurationMs,
+				existingZoomRegions: zoomRegions,
+			});
+
+			if (cancelled) return;
+
+			window.setTimeout(() => {
+				if (cancelled) return;
+
+				if (result.status === "ok") {
+					setPendingSuggestedZooms(result.suggestions);
+					setPostRecordFlowStatus("suggestions");
+				} else {
+					setPendingSuggestedZooms([]);
+					setPostRecordFlowStatus("empty");
+				}
+
+				setFreshRecordingSession(false);
+			}, 420);
+		}, 360);
+
+		return () => {
+			cancelled = true;
+			window.clearTimeout(readyTimer);
+		};
+	}, [
+		cursorTelemetry,
+		cursorTelemetryLoaded,
+		duration,
+		freshRecordingSession,
+		loading,
+		postRecordFlowStatus,
+		zoomRegions,
+	]);
+
+	const dismissPostRecordFlow = useCallback(() => {
+		setPendingSuggestedZooms([]);
+		setPostRecordFlowStatus("hidden");
+	}, []);
+
+	const handleKeepAllSuggestions = useCallback(() => {
+		appendSuggestedZooms(pendingSuggestedZooms);
+		dismissPostRecordFlow();
+	}, [appendSuggestedZooms, dismissPostRecordFlow, pendingSuggestedZooms]);
+
+	const handleReviewSuggestions = useCallback(() => {
+		const newRegions = appendSuggestedZooms(pendingSuggestedZooms);
+		if (newRegions[0]) {
+			const nextTime = newRegions[0].startMs / 1000;
+			setCurrentTime(nextTime);
+			const video = videoPlaybackRef.current?.video;
+			if (video) {
+				video.currentTime = nextTime;
+			}
+		}
+		dismissPostRecordFlow();
+	}, [appendSuggestedZooms, dismissPostRecordFlow, pendingSuggestedZooms]);
 
 	const handleTrimAdded = useCallback(
 		(span: Span) => {
@@ -1527,6 +1639,14 @@ export default function VideoEditor() {
 			</div>
 
 			<div className="flex-1 p-5 gap-4 flex min-h-0 relative">
+				<PostRecordSuggestionTray
+					status={postRecordFlowStatus}
+					suggestionCount={pendingSuggestedZooms.length}
+					onKeepAll={handleKeepAllSuggestions}
+					onReview={handleReviewSuggestions}
+					onDiscard={dismissPostRecordFlow}
+					onDismissEmpty={dismissPostRecordFlow}
+				/>
 				{/* Left Column - Video & Timeline */}
 				<div className="flex-[7] flex flex-col gap-3 min-w-0 h-full">
 					<PanelGroup direction="vertical" className="gap-3">

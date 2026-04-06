@@ -10,6 +10,7 @@ import {
 import {
 	DEFAULT_LOCALE,
 	type I18nNamespace,
+	LEGACY_LOCALE_STORAGE_KEY,
 	LOCALE_STORAGE_KEY,
 	type Locale,
 	SUPPORTED_LOCALES,
@@ -46,7 +47,8 @@ function isSupportedLocale(value: string): value is Locale {
 
 function getInitialLocale(): Locale {
 	try {
-		const stored = localStorage.getItem(LOCALE_STORAGE_KEY);
+		const stored =
+			localStorage.getItem(LOCALE_STORAGE_KEY) ?? localStorage.getItem(LEGACY_LOCALE_STORAGE_KEY);
 		if (stored && isSupportedLocale(stored)) return stored;
 	} catch {
 		// localStorage may be unavailable
@@ -61,6 +63,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 		setLocaleState(newLocale);
 		try {
 			localStorage.setItem(LOCALE_STORAGE_KEY, newLocale);
+			localStorage.removeItem(LEGACY_LOCALE_STORAGE_KEY);
 		} catch {
 			// localStorage may be unavailable
 		}

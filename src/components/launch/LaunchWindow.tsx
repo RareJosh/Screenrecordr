@@ -1,83 +1,41 @@
-import { ChevronDown, Languages } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Languages, Minus, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { BsPauseCircle, BsPlayCircle, BsRecordCircle } from "react-icons/bs";
 import { FaRegStopCircle } from "react-icons/fa";
-import { FaFolderOpen } from "react-icons/fa6";
-import { FiMinus, FiX } from "react-icons/fi";
-import {
-	MdCancel,
-	MdMic,
-	MdMicOff,
-	MdMonitor,
-	MdRestartAlt,
-	MdVideocam,
-	MdVideocamOff,
-	MdVideoFile,
-	MdVolumeOff,
-	MdVolumeUp,
-} from "react-icons/md";
-import { RxDragHandleDots2 } from "react-icons/rx";
 import { useI18n, useScopedT } from "@/contexts/I18nContext";
 import { type Locale, SUPPORTED_LOCALES } from "@/i18n/config";
 import { getLocaleName } from "@/i18n/loader";
-import { isMac as getIsMac } from "@/utils/platformUtils";
 import { useAudioLevelMeter } from "../../hooks/useAudioLevelMeter";
 import { useCameraDevices } from "../../hooks/useCameraDevices";
 import { useMicrophoneDevices } from "../../hooks/useMicrophoneDevices";
 import { useScreenRecorder } from "../../hooks/useScreenRecorder";
-import { requestCameraAccess } from "../../lib/requestCameraAccess";
-import { formatTimePadded } from "../../utils/timeUtils";
-import { AudioLevelMeter } from "../ui/audio-level-meter";
-import { Tooltip } from "../ui/tooltip";
+import { Button } from "../ui/button";
+import { LaunchIntentStep } from "./LaunchIntentStep";
+import { LaunchSetupStep } from "./LaunchSetupStep";
 import styles from "./LaunchWindow.module.css";
+import { initialLaunchFlowState, type LaunchIntent, launchFlowReducer } from "./launchFlowReducer";
 
-const ICON_SIZE = 20;
-
-const ICON_CONFIG = {
-	drag: { icon: RxDragHandleDots2, size: ICON_SIZE },
-	monitor: { icon: MdMonitor, size: ICON_SIZE },
-	volumeOn: { icon: MdVolumeUp, size: ICON_SIZE },
-	volumeOff: { icon: MdVolumeOff, size: ICON_SIZE },
-	micOn: { icon: MdMic, size: ICON_SIZE },
-	micOff: { icon: MdMicOff, size: ICON_SIZE },
-	webcamOn: { icon: MdVideocam, size: ICON_SIZE },
-	webcamOff: { icon: MdVideocamOff, size: ICON_SIZE },
-	pause: { icon: BsPauseCircle, size: ICON_SIZE },
-	resume: { icon: BsPlayCircle, size: ICON_SIZE },
-	stop: { icon: FaRegStopCircle, size: ICON_SIZE },
-	restart: { icon: MdRestartAlt, size: ICON_SIZE },
-	cancel: { icon: MdCancel, size: ICON_SIZE },
-	record: { icon: BsRecordCircle, size: ICON_SIZE },
-	videoFile: { icon: MdVideoFile, size: ICON_SIZE },
-	folder: { icon: FaFolderOpen, size: ICON_SIZE },
-	minimize: { icon: FiMinus, size: ICON_SIZE },
-	close: { icon: FiX, size: ICON_SIZE },
-} as const;
-
-type IconName = keyof typeof ICON_CONFIG;
-
-function getIcon(name: IconName, className?: string) {
-	const { icon: Icon, size } = ICON_CONFIG[name];
-	return <Icon size={size} className={className} />;
+function intentSummary(intent: LaunchIntent | null) {
+	switch (intent) {
+		case "tutorial":
+			return "Tutorial";
+		case "course":
+			return "Course lesson";
+		case "update":
+			return "Team update";
+		case "demo":
+			return "Product demo";
+		default:
+			return "Recording";
+	}
 }
 
-const hudGroupClasses =
-	"flex items-center gap-0.5 bg-white/5 rounded-full transition-colors duration-150 hover:bg-white/[0.08]";
-
-const hudIconBtnClasses =
-	"flex items-center justify-center p-2 rounded-full transition-all duration-150 cursor-pointer text-white hover:bg-white/10 hover:scale-[1.08] active:scale-95";
-
-const windowBtnClasses =
-	"flex items-center justify-center p-2 rounded-full transition-all duration-150 cursor-pointer opacity-50 hover:opacity-90 hover:bg-white/[0.08]";
-
 export function LaunchWindow() {
-	const t = useScopedT("launch");
 	const { locale, setLocale } = useI18n();
-	const [isMac, setIsMac] = useState(false);
-
-	useEffect(() => {
-		getIsMac().then(setIsMac);
-	}, []);
+	const t = useScopedT("launch");
+	const [flowState, dispatch] = useReducer(launchFlowReducer, initialLaunchFlowState);
+	const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
+	const previewVideoRef = useRef<HTMLVideoElement>(null);
 
 	const {
 		recording,
@@ -99,22 +57,17 @@ export function LaunchWindow() {
 		setWebcamDeviceId,
 	} = useScreenRecorder();
 
-	const showMicControls = microphoneEnabled && !recording;
-	const showWebcamControls = webcamEnabled && !recording;
-
-	const [isMicHovered, setIsMicHovered] = useState(false);
-	const [isMicFocused, setIsMicFocused] = useState(false);
-	const micExpanded = isMicHovered || isMicFocused;
-
-	const [isWebcamHovered, setIsWebcamHovered] = useState(false);
-	const [isWebcamFocused, setIsWebcamFocused] = useState(false);
-	const webcamExpanded = isWebcamHovered || isWebcamFocused;
+	const { level } = useAudioLevelMeter({
+		enabled: microphoneEnabled && !recording,
+		deviceId: microphoneDeviceId,
+	});
 
 	const {
 		devices: micDevices,
 		selectedDeviceId: selectedMicId,
 		setSelectedDeviceId: setSelectedMicId,
 	} = useMicrophoneDevices(microphoneEnabled);
+
 	const {
 		devices: cameraDevices,
 		selectedDeviceId: selectedCameraId,
@@ -122,23 +75,6 @@ export function LaunchWindow() {
 		isLoading: isCameraDevicesLoading,
 		error: cameraDevicesError,
 	} = useCameraDevices(webcamEnabled);
-
-	const selectedMicLabel =
-		micDevices.find((d) => d.deviceId === (microphoneDeviceId || selectedMicId))?.label ||
-		t("audio.defaultMicrophone");
-	const selectedCameraLabel = isCameraDevicesLoading
-		? t("webcam.searching")
-		: cameraDevicesError
-			? t("webcam.unavailable")
-			: cameraDevices.length === 0
-				? t("webcam.noneFound")
-				: cameraDevices.find((d) => d.deviceId === (webcamDeviceId || selectedCameraId))?.label ||
-					t("webcam.defaultCamera");
-
-	const { level } = useAudioLevelMeter({
-		enabled: showMicControls,
-		deviceId: microphoneDeviceId,
-	});
 
 	useEffect(() => {
 		if (selectedMicId && selectedMicId !== "default") {
@@ -152,56 +88,113 @@ export function LaunchWindow() {
 		}
 	}, [selectedCameraId, setWebcamDeviceId]);
 
+	const refreshSelectedSource = useCallback(async () => {
+		dispatch({ type: "source-refreshing" });
+		const source = await window.electronAPI.getSelectedSource();
+		dispatch({ type: "source-updated", source });
+		return source;
+	}, []);
+
 	useEffect(() => {
-		if (!import.meta.env.DEV) {
+		if (flowState.step !== "setup" || recording) {
 			return;
 		}
 
-		void requestCameraAccess().catch((error) => {
-			console.warn("Failed to trigger camera access request during development:", error);
-		});
-	}, []);
+		void refreshSelectedSource();
 
-	const [selectedSource, setSelectedSource] = useState("Screen");
-	const [hasSelectedSource, setHasSelectedSource] = useState(false);
-
-	useEffect(() => {
-		const checkSelectedSource = async () => {
-			if (window.electronAPI) {
-				const source = await window.electronAPI.getSelectedSource();
-				if (source) {
-					setSelectedSource(source.name);
-					setHasSelectedSource(true);
-				} else {
-					setSelectedSource("Screen");
-					setHasSelectedSource(false);
-				}
-			}
+		const handleFocus = () => {
+			void refreshSelectedSource();
 		};
 
-		checkSelectedSource();
+		window.addEventListener("focus", handleFocus);
+		return () => window.removeEventListener("focus", handleFocus);
+	}, [flowState.step, recording, refreshSelectedSource]);
 
-		const interval = setInterval(checkSelectedSource, 500);
-		return () => clearInterval(interval);
-	}, []);
+	useEffect(() => {
+		if (!previewVideoRef.current) return;
+		previewVideoRef.current.srcObject = previewStream;
+	}, [previewStream]);
 
-	const openSourceSelector = () => {
-		if (window.electronAPI) {
-			window.electronAPI.openSourceSelector();
+	useEffect(() => {
+		let cancelled = false;
+
+		async function loadPreviewStream() {
+			if (flowState.step !== "setup" || recording || !webcamEnabled) {
+				setPreviewStream((current) => {
+					current?.getTracks().forEach((track) => track.stop());
+					return null;
+				});
+				return;
+			}
+
+			try {
+				const stream = await navigator.mediaDevices.getUserMedia({
+					audio: false,
+					video: webcamDeviceId
+						? {
+								deviceId: { exact: webcamDeviceId },
+								width: { ideal: 1280 },
+								height: { ideal: 720 },
+								frameRate: { ideal: 30, max: 30 },
+							}
+						: {
+								width: { ideal: 1280 },
+								height: { ideal: 720 },
+								frameRate: { ideal: 30, max: 30 },
+							},
+				});
+
+				if (cancelled) {
+					stream.getTracks().forEach((track) => track.stop());
+					return;
+				}
+
+				dispatch({ type: "clear-webcam-error" });
+				setPreviewStream((current) => {
+					current?.getTracks().forEach((track) => track.stop());
+					return stream;
+				});
+			} catch (error) {
+				if (cancelled) return;
+				await setWebcamEnabled(false);
+				setPreviewStream((current) => {
+					current?.getTracks().forEach((track) => track.stop());
+					return null;
+				});
+				dispatch({
+					type: "webcam-error",
+					message:
+						error instanceof Error
+							? error.message
+							: "Screenrecordr could not start the webcam preview.",
+				});
+			}
 		}
+
+		void loadPreviewStream();
+
+		return () => {
+			cancelled = true;
+			setPreviewStream((current) => {
+				current?.getTracks().forEach((track) => track.stop());
+				return null;
+			});
+		};
+	}, [flowState.step, recording, webcamEnabled, webcamDeviceId, setWebcamEnabled]);
+
+	const openSourceSelector = async () => {
+		dispatch({ type: "clear-source-error" });
+		await window.electronAPI.openSourceSelector();
+		window.setTimeout(() => {
+			void refreshSelectedSource();
+		}, 250);
 	};
 
 	const openVideoFile = async () => {
 		const result = await window.electronAPI.openVideoFilePicker();
-
-		if (result.canceled) {
-			return;
-		}
-
-		if (result.success && result.path) {
-			await window.electronAPI.setCurrentVideoPath(result.path);
-			await window.electronAPI.switchToEditor();
-		}
+		if (result.canceled || !result.success || !result.path) return;
+		await window.electronAPI.setCurrentVideoPath(result.path);
+		await window.electronAPI.switchToEditor();
 	};
 
 	const openProjectFile = async () => {
@@ -210,328 +203,215 @@ export function LaunchWindow() {
 		await window.electronAPI.switchToEditor();
 	};
 
-	const sendHudOverlayHide = () => {
-		if (window.electronAPI && window.electronAPI.hudOverlayHide) {
-			window.electronAPI.hudOverlayHide();
+	const handleStartRecording = async () => {
+		dispatch({ type: "clear-source-error" });
+		const selectedSource = await refreshSelectedSource();
+		if (!selectedSource) {
+			dispatch({
+				type: "source-error",
+				message: "Choose a screen or window before you start recording.",
+			});
+			return;
 		}
-	};
-	const sendHudOverlayClose = () => {
-		if (window.electronAPI && window.electronAPI.hudOverlayClose) {
-			window.electronAPI.hudOverlayClose();
-		}
+
+		void toggleRecording();
 	};
 
-	const toggleMicrophone = () => {
-		if (!recording) {
-			setMicrophoneEnabled(!microphoneEnabled);
-		}
+	const handleContinueWithoutWebcam = () => {
+		void setWebcamEnabled(false);
+		dispatch({ type: "clear-webcam-error" });
 	};
+
+	const handleSetWebcamEnabled = async (enabled: boolean) => {
+		if (!enabled) {
+			dispatch({ type: "clear-webcam-error" });
+			return setWebcamEnabled(false);
+		}
+
+		dispatch({ type: "clear-webcam-error" });
+		const didEnable = await setWebcamEnabled(true);
+		if (!didEnable) {
+			dispatch({
+				type: "webcam-error",
+				message:
+					"Screenrecordr could not enable the webcam. Check camera permissions and try again.",
+			});
+		}
+		return didEnable;
+	};
+
+	const sendHudOverlayHide = () => {
+		window.electronAPI?.hudOverlayHide?.();
+	};
+
+	const sendHudOverlayClose = () => {
+		window.electronAPI?.hudOverlayClose?.();
+	};
+
+	const selectedIntentLabel = useMemo(
+		() => intentSummary(flowState.selectedIntent),
+		[flowState.selectedIntent],
+	);
 
 	return (
-		<div className={`w-screen h-screen bg-transparent ${styles.electronDrag}`}>
-			{/* Language switcher — top-left, beside traffic lights */}
-			<div
-				className={`fixed top-2 flex items-center gap-1 px-2 py-1 rounded-md text-white/50 hover:text-white/90 hover:bg-white/10 transition-all duration-150 ${isMac ? "left-[72px]" : "left-2"} ${styles.electronNoDrag}`}
-			>
-				<Languages size={14} />
-				<select
-					value={locale}
-					onChange={(e) => setLocale(e.target.value as Locale)}
-					className="bg-transparent text-[11px] font-medium outline-none cursor-pointer appearance-none pr-1"
-					style={{ color: "inherit" }}
-				>
-					{SUPPORTED_LOCALES.map((loc) => (
-						<option key={loc} value={loc} className="bg-[#1c1c24] text-white">
-							{getLocaleName(loc)}
-						</option>
-					))}
-				</select>
-			</div>
-
-			{/* Device selectors — fixed above HUD bar, viewport-relative, never clipped */}
-			{(showMicControls || showWebcamControls) && (
-				<div
-					className={`fixed bottom-[60px] left-1/2 -translate-x-1/2 flex items-center gap-2 animate-mic-panel-in ${styles.electronNoDrag}`}
-				>
-					{/* Mic selector */}
-					{showMicControls && (
-						<div
-							className={`flex items-center gap-2 px-3 py-1.5 h-[36px] bg-gradient-to-br from-[rgba(28,28,36,0.97)] to-[rgba(18,18,26,0.96)] backdrop-blur-[24px] border border-white/10 rounded-xl shadow-2xl transition-all duration-300 overflow-hidden ${!micExpanded ? "opacity-60 grayscale-[0.5]" : "opacity-100"}`}
-							onMouseEnter={() => setIsMicHovered(true)}
-							onMouseLeave={() => setIsMicHovered(false)}
-							onFocus={() => setIsMicFocused(true)}
-							onBlur={() => setIsMicFocused(false)}
-							style={{ width: micExpanded ? "240px" : "140px", transition: "width 300ms ease" }}
-						>
-							<div className="relative flex-1 min-w-0">
-								{!micExpanded && (
-									<div className="text-white/60 text-[10px] font-medium truncate">
-										{selectedMicLabel}
-									</div>
-								)}
-								<select
-									value={microphoneDeviceId || selectedMicId}
-									onChange={(e) => {
-										setSelectedMicId(e.target.value);
-										setMicrophoneDeviceId(e.target.value);
-									}}
-									className={`w-full appearance-none bg-white/5 text-white text-[11px] rounded-lg pl-2 pr-6 py-1 border border-white/10 outline-none hover:bg-white/10 transition-colors cursor-pointer ${!micExpanded ? "sr-only" : ""}`}
-								>
-									{micDevices.map((device) => (
-										<option key={device.deviceId} value={device.deviceId} className="bg-[#1c1c24]">
-											{device.label}
-										</option>
-									))}
-								</select>
-								{micExpanded && (
-									<ChevronDown
-										size={12}
-										className="absolute right-1.5 top-1/2 -translate-y-1/2 text-white/40 pointer-events-none"
-									/>
-								)}
-							</div>
-							<AudioLevelMeter
-								level={level}
-								className={`${micExpanded ? "w-16" : "w-8"} h-2 transition-all duration-300`}
-							/>
+		<div className="min-h-screen bg-[#08090B] text-white">
+			<div className={`flex min-h-screen flex-col ${styles.electronDrag}`}>
+				<header className="flex items-center justify-between px-5 py-4 text-sm text-white/70">
+					<div className={`flex items-center gap-3 ${styles.electronNoDrag}`}>
+						<div className="flex h-9 w-9 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-sm font-semibold text-white">
+							SR
 						</div>
-					)}
-
-					{/* Webcam selector */}
-					{showWebcamControls && (
-						<div
-							className={`flex items-center gap-2 px-3 py-1.5 h-[36px] bg-gradient-to-br from-[rgba(28,28,36,0.97)] to-[rgba(18,18,26,0.96)] backdrop-blur-[24px] border border-white/10 rounded-xl shadow-2xl transition-all duration-300 overflow-hidden ${!webcamExpanded ? "opacity-60 grayscale-[0.5]" : "opacity-100"}`}
-							onMouseEnter={() => setIsWebcamHovered(true)}
-							onMouseLeave={() => setIsWebcamHovered(false)}
-							onFocus={() => setIsWebcamFocused(true)}
-							onBlur={() => setIsWebcamFocused(false)}
-							style={{ width: webcamExpanded ? "240px" : "140px", transition: "width 300ms ease" }}
-						>
-							<div className="relative flex-1 min-w-0">
-								{!webcamExpanded && (
-									<div className="text-white/60 text-[10px] font-medium truncate">
-										{selectedCameraLabel}
-									</div>
-								)}
-								{webcamExpanded &&
-									(isCameraDevicesLoading ? (
-										<span className="text-white/40 text-[10px] italic">
-											{t("webcam.searching")}
-										</span>
-									) : cameraDevicesError ? (
-										<span className="text-white/40 text-[10px] italic">
-											{t("webcam.unavailable")}
-										</span>
-									) : cameraDevices.length === 0 ? (
-										<span className="text-white/40 text-[10px] italic">
-											{t("webcam.noneFound")}
-										</span>
-									) : (
-										<>
-											<select
-												value={webcamDeviceId || selectedCameraId}
-												onChange={(e) => {
-													setSelectedCameraId(e.target.value);
-													setWebcamDeviceId(e.target.value);
-												}}
-												className="w-full appearance-none bg-white/5 text-white text-[11px] rounded-lg pl-2 pr-6 py-1 border border-white/10 outline-none hover:bg-white/10 transition-colors cursor-pointer"
-											>
-												{cameraDevices.map((device) => (
-													<option
-														key={device.deviceId}
-														value={device.deviceId}
-														className="bg-[#1c1c24]"
-													>
-														{device.label}
-													</option>
-												))}
-											</select>
-											<ChevronDown
-												size={12}
-												className="absolute right-1.5 top-1/2 -translate-y-1/2 text-white/40 pointer-events-none"
-											/>
-										</>
-									))}
-								{(!webcamExpanded || cameraDevices.length === 0) && (
-									<select
-										value={webcamDeviceId || selectedCameraId}
-										onChange={(e) => {
-											setSelectedCameraId(e.target.value);
-											setWebcamDeviceId(e.target.value);
-										}}
-										className="sr-only"
-									>
-										{cameraDevices.map((device) => (
-											<option key={device.deviceId} value={device.deviceId}>
-												{device.label}
-											</option>
-										))}
-									</select>
-								)}
-							</div>
+						<div>
+							<p className="text-sm font-medium text-white">Screenrecordr</p>
+							<p className="text-xs text-white/45">Softorino preview build</p>
 						</div>
-					)}
-				</div>
-			)}
+					</div>
 
-			{/* HUD bar — fixed at bottom center, viewport-relative, never moves */}
-			<div
-				className={`fixed bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2 py-1.5 rounded-full shadow-hud-bar bg-gradient-to-br from-[rgba(28,28,36,0.97)] to-[rgba(18,18,26,0.96)] backdrop-blur-[16px] backdrop-saturate-[140%] border border-[rgba(80,80,120,0.25)]`}
-			>
-				{/* Drag handle */}
-				<div className={`flex items-center px-1 ${styles.electronDrag}`}>
-					{getIcon("drag", "text-white/30")}
-				</div>
-
-				{/* Source selector */}
-				<button
-					className={`${hudGroupClasses} p-2 ${styles.electronNoDrag}`}
-					onClick={openSourceSelector}
-					disabled={recording}
-					title={selectedSource}
-				>
-					{getIcon("monitor", "text-white/80")}
-					<span className="text-white/70 text-[11px] max-w-[72px] truncate">{selectedSource}</span>
-				</button>
-
-				{/* Audio controls group */}
-				<div className={`${hudGroupClasses} ${styles.electronNoDrag}`}>
-					<button
-						className={`${hudIconBtnClasses} ${systemAudioEnabled ? "drop-shadow-[0_0_4px_rgba(74,222,128,0.4)]" : ""}`}
-						onClick={() => !recording && setSystemAudioEnabled(!systemAudioEnabled)}
-						disabled={recording}
-						title={
-							systemAudioEnabled ? t("audio.disableSystemAudio") : t("audio.enableSystemAudio")
-						}
-					>
-						{systemAudioEnabled
-							? getIcon("volumeOn", "text-green-400")
-							: getIcon("volumeOff", "text-white/40")}
-					</button>
-					<button
-						className={`${hudIconBtnClasses} ${microphoneEnabled ? "drop-shadow-[0_0_4px_rgba(74,222,128,0.4)]" : ""}`}
-						onClick={toggleMicrophone}
-						disabled={recording}
-						title={microphoneEnabled ? t("audio.disableMicrophone") : t("audio.enableMicrophone")}
-					>
-						{microphoneEnabled
-							? getIcon("micOn", "text-green-400")
-							: getIcon("micOff", "text-white/40")}
-					</button>
-					<button
-						className={`${hudIconBtnClasses} ${webcamEnabled ? "drop-shadow-[0_0_4px_rgba(74,222,128,0.4)]" : ""}`}
-						onClick={async () => {
-							await setWebcamEnabled(!webcamEnabled);
-						}}
-						title={webcamEnabled ? t("webcam.disableWebcam") : t("webcam.enableWebcam")}
-					>
-						{webcamEnabled
-							? getIcon("webcamOn", "text-green-400")
-							: getIcon("webcamOff", "text-white/40")}
-					</button>
-				</div>
-
-				{/* Record/Stop group */}
-				<button
-					className={`flex items-center gap-0.5 rounded-full p-2 transition-colors duration-150 ${styles.electronNoDrag} ${
-						recording
-							? paused
-								? "bg-amber-500/10 hover:bg-amber-500/15"
-								: "animate-record-pulse bg-red-500/10"
-							: "bg-white/5 hover:bg-white/[0.08]"
-					}`}
-					onClick={toggleRecording}
-					disabled={!hasSelectedSource && !recording}
-					style={{ flex: "0 0 auto" }}
-				>
-					{recording ? (
-						<>
-							{getIcon("stop", paused ? "text-amber-400" : "text-red-400")}
-							<span
-								className={`${paused ? "text-amber-400" : "text-red-400"} text-xs font-semibold tabular-nums`}
+					<div className={`flex items-center gap-2 ${styles.electronNoDrag}`}>
+						<div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2 text-white/70">
+							<Languages size={14} />
+							<select
+								value={locale}
+								onChange={(e) => setLocale(e.target.value as Locale)}
+								className="bg-transparent text-xs font-medium outline-none"
 							>
-								{formatTimePadded(elapsedSeconds)}
-							</span>
-						</>
-					) : (
-						getIcon("record", hasSelectedSource ? "text-white/80" : "text-white/30")
-					)}
-				</button>
-
-				{recording && (
-					<Tooltip content={paused ? t("tooltips.resumeRecording") : t("tooltips.pauseRecording")}>
+								{SUPPORTED_LOCALES.map((loc) => (
+									<option key={loc} value={loc} className="bg-[#121821] text-white">
+										{getLocaleName(loc)}
+									</option>
+								))}
+							</select>
+						</div>
 						<button
-							className={`${hudIconBtnClasses} ${styles.electronNoDrag}`}
-							onClick={togglePaused}
+							type="button"
+							onClick={sendHudOverlayHide}
+							className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/70 transition hover:bg-white/10 hover:text-white"
+							title={t("tooltips.hideHUD")}
 						>
-							{getIcon(paused ? "resume" : "pause", paused ? "text-amber-400" : "text-white/60")}
+							<Minus size={16} />
 						</button>
-					</Tooltip>
-				)}
-
-				{/* Restart recording */}
-				{recording && (
-					<Tooltip content={t("tooltips.restartRecording")}>
 						<button
-							className={`${hudIconBtnClasses} ${styles.electronNoDrag}`}
-							onClick={restartRecording}
+							type="button"
+							onClick={sendHudOverlayClose}
+							className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/70 transition hover:bg-white/10 hover:text-white"
+							title={t("tooltips.closeApp")}
 						>
-							{getIcon("restart", "text-white/60")}
+							<X size={16} />
 						</button>
-					</Tooltip>
-				)}
+					</div>
+				</header>
 
-				{/* Cancel recording */}
-				{recording && (
-					<Tooltip content={t("tooltips.cancelRecording")}>
-						<button
-							className={`${hudIconBtnClasses} ${styles.electronNoDrag}`}
-							onClick={cancelRecording}
-						>
-							{getIcon("cancel", "text-white/60")}
-						</button>
-					</Tooltip>
-				)}
-
-				{/* Open video file */}
-				<Tooltip content={t("tooltips.openVideoFile")}>
-					<button
-						className={`${hudIconBtnClasses} ${styles.electronNoDrag}`}
-						onClick={openVideoFile}
-						disabled={recording}
-					>
-						{getIcon("videoFile", "text-white/60")}
-					</button>
-				</Tooltip>
-
-				{/* Open project */}
-				<Tooltip content={t("tooltips.openProject")}>
-					<button
-						className={`${hudIconBtnClasses} ${styles.electronNoDrag}`}
-						onClick={openProjectFile}
-						disabled={recording}
-					>
-						{getIcon("folder", "text-white/60")}
-					</button>
-				</Tooltip>
-
-				{/* Window controls */}
-				<div className={`flex items-center gap-0.5 ${styles.electronNoDrag}`}>
-					<button
-						className={windowBtnClasses}
-						title={t("tooltips.hideHUD")}
-						onClick={sendHudOverlayHide}
-					>
-						{getIcon("minimize", "text-white")}
-					</button>
-					<button
-						className={windowBtnClasses}
-						title={t("tooltips.closeApp")}
-						onClick={sendHudOverlayClose}
-					>
-						{getIcon("close", "text-white")}
-					</button>
-				</div>
+				<main className="flex-1 px-5 pb-5 pt-2 sm:px-8 sm:pb-8">
+					<div className="mx-auto max-w-[1320px] rounded-[36px] border border-white/10 bg-[linear-gradient(180deg,rgba(19,24,33,0.98),rgba(10,12,16,0.98))] p-6 shadow-[0_60px_160px_rgba(0,0,0,0.48)] sm:p-8 xl:p-10">
+						{recording ? (
+							<div className="flex min-h-[640px] items-center justify-center px-4">
+								<div className="w-full max-w-[760px] rounded-[34px] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.06),rgba(255,255,255,0.03))] p-7 text-center shadow-[0_40px_120px_rgba(0,0,0,0.42)] sm:p-8">
+									<div className="mx-auto mb-6 flex w-fit items-center gap-2 rounded-full border border-red-400/25 bg-red-500/10 px-4 py-2 text-sm font-medium text-red-300">
+										<BsRecordCircle className="h-4 w-4 animate-pulse" />
+										Recording live
+									</div>
+									<div className="space-y-3">
+										<h1 className="text-4xl font-semibold text-white sm:text-5xl">
+											{selectedIntentLabel}
+										</h1>
+										<p className="text-sm text-white/56 sm:text-base">
+											Keep this nearby for a quick pause or stop. The rest of the screen can stay
+											focused on the thing you are recording.
+										</p>
+									</div>
+									<div className="my-8 rounded-[28px] border border-white/10 bg-black/25 px-8 py-6 shadow-[0_20px_60px_rgba(0,0,0,0.3)]">
+										<div className="text-[11px] uppercase tracking-[0.18em] text-white/42">
+											Elapsed time
+										</div>
+										<div className="mt-2 text-6xl font-semibold tabular-nums text-white sm:text-7xl">
+											{new Date(elapsedSeconds * 1000).toISOString().slice(14, 19)}
+										</div>
+									</div>
+									<div className="flex flex-wrap items-center justify-center gap-3">
+										<Button
+											type="button"
+											onClick={togglePaused}
+											variant="ghost"
+											className="h-12 rounded-full border border-white/10 bg-white/5 px-5 text-white/78 hover:bg-white/10 hover:text-white"
+										>
+											{paused ? (
+												<BsPlayCircle className="h-4 w-4" />
+											) : (
+												<BsPauseCircle className="h-4 w-4" />
+											)}
+											{paused ? "Resume" : "Pause"}
+										</Button>
+										<Button
+											type="button"
+											onClick={restartRecording}
+											variant="ghost"
+											className="h-12 rounded-full border border-white/10 bg-white/5 px-5 text-white/78 hover:bg-white/10 hover:text-white"
+										>
+											Restart
+										</Button>
+										<Button
+											type="button"
+											onClick={cancelRecording}
+											variant="ghost"
+											className="h-12 rounded-full border border-white/10 bg-white/5 px-5 text-white/78 hover:bg-white/10 hover:text-white"
+										>
+											Cancel
+										</Button>
+										<Button
+											type="button"
+											onClick={toggleRecording}
+											className="h-12 rounded-full bg-[#FF6A6A] px-6 text-sm font-semibold text-white hover:bg-[#ff7878]"
+										>
+											<FaRegStopCircle className="h-4 w-4" />
+											Stop recording
+										</Button>
+									</div>
+								</div>
+							</div>
+						) : flowState.step === "intent" ? (
+							<LaunchIntentStep
+								onSelectIntent={(intent) => dispatch({ type: "intent-selected", intent })}
+								onOpenVideoFile={openVideoFile}
+								onOpenProjectFile={openProjectFile}
+							/>
+						) : flowState.selectedIntent ? (
+							<LaunchSetupStep
+								selectedIntent={flowState.selectedIntent}
+								selectedSource={flowState.selectedSource}
+								sourceStatus={flowState.sourceStatus}
+								sourceError={flowState.sourceError}
+								webcamError={flowState.webcamError}
+								microphoneEnabled={microphoneEnabled}
+								setMicrophoneEnabled={setMicrophoneEnabled}
+								microphoneDeviceId={microphoneDeviceId}
+								setMicrophoneDeviceId={setMicrophoneDeviceId}
+								micDevices={micDevices}
+								selectedMicId={selectedMicId}
+								setSelectedMicId={setSelectedMicId}
+								audioLevel={level}
+								systemAudioEnabled={systemAudioEnabled}
+								setSystemAudioEnabled={setSystemAudioEnabled}
+								webcamEnabled={webcamEnabled}
+								setWebcamEnabled={handleSetWebcamEnabled}
+								webcamDeviceId={webcamDeviceId}
+								setWebcamDeviceId={setWebcamDeviceId}
+								cameraDevices={cameraDevices}
+								selectedCameraId={selectedCameraId}
+								setSelectedCameraId={setSelectedCameraId}
+								isCameraDevicesLoading={isCameraDevicesLoading}
+								cameraDevicesError={cameraDevicesError}
+								previewStream={previewStream}
+								previewVideoRef={previewVideoRef}
+								onBack={() => dispatch({ type: "back-to-intents" })}
+								onOpenSourceSelector={openSourceSelector}
+								onStartRecording={handleStartRecording}
+								onContinueWithoutWebcam={handleContinueWithoutWebcam}
+								onClearWebcamError={() => dispatch({ type: "clear-webcam-error" })}
+								recording={recording}
+							/>
+						) : null}
+					</div>
+				</main>
 			</div>
 		</div>
 	);

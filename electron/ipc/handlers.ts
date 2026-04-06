@@ -132,8 +132,17 @@ async function storeRecordedSessionFiles(payload: StoreRecordedSessionInput) {
 	}
 
 	const session: RecordingSession = webcamVideoPath
-		? { screenVideoPath, webcamVideoPath, createdAt }
-		: { screenVideoPath, createdAt };
+		? {
+				screenVideoPath,
+				webcamVideoPath,
+				createdAt,
+				cursorRenderMode: payload.cursorRenderMode,
+			}
+		: {
+				screenVideoPath,
+				createdAt,
+				cursorRenderMode: payload.cursorRenderMode,
+			};
 	setCurrentRecordingSessionState(session);
 	currentProjectPath = null;
 

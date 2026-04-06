@@ -34,6 +34,7 @@ import {
 import { AnnotationOverlay } from "./AnnotationOverlay";
 import {
 	type AnnotationRegion,
+	type CursorEnhancementSettings,
 	type SpeedRegion,
 	type TrimRegion,
 	ZOOM_DEPTH_SCALES,
@@ -49,6 +50,14 @@ import {
 	ZOOM_SCALE_DEADZONE,
 	ZOOM_TRANSLATION_DEADZONE_PX,
 } from "./videoPlayback/constants";
+import {
+	computeCursorPresentation,
+	computeWebcamAvoidanceTransform,
+	getSyntheticCursorDataUrl,
+	interpolateCursorAtLoopAware,
+	smoothAvoidanceTransform,
+	type WebcamAvoidanceTransform,
+} from "./videoPlayback/cursorEnhancementUtils";
 import { adaptiveSmoothFactor, smoothCursorFocus } from "./videoPlayback/cursorFollowUtils";
 import { clampFocusToStage as clampFocusToStageUtil } from "./videoPlayback/focusUtils";
 import { layoutVideoContent as layoutVideoContentUtil } from "./videoPlayback/layoutUtils";
@@ -100,6 +109,8 @@ interface VideoPlaybackProps {
 	onAnnotationPositionChange?: (id: string, position: { x: number; y: number }) => void;
 	onAnnotationSizeChange?: (id: string, size: { width: number; height: number }) => void;
 	cursorTelemetry?: import("./types").CursorTelemetryPoint[];
+	cursorRenderMode?: "native" | "synthetic";
+	cursorEnhancements: CursorEnhancementSettings;
 }
 
 export interface VideoPlaybackRef {
@@ -150,6 +161,8 @@ const VideoPlayback = forwardRef<VideoPlaybackRef, VideoPlaybackProps>(
 			onAnnotationPositionChange,
 			onAnnotationSizeChange,
 			cursorTelemetry = [],
+			cursorRenderMode = "native",
+			cursorEnhancements,
 		},
 		ref,
 	) => {
@@ -165,6 +178,8 @@ const VideoPlayback = forwardRef<VideoPlaybackRef, VideoPlaybackProps>(
 		const [videoReady, setVideoReady] = useState(false);
 		const overlayRef = useRef<HTMLDivElement | null>(null);
 		const focusIndicatorRef = useRef<HTMLDivElement | null>(null);
+		const cursorOverlayRef = useRef<HTMLDivElement | null>(null);
+		const webcamWrapperRef = useRef<HTMLDivElement | null>(null);
 		const [webcamLayout, setWebcamLayout] = useState<StyledRenderRect | null>(null);
 		const [webcamDimensions, setWebcamDimensions] = useState<Size | null>(null);
 		const currentTimeRef = useRef(0);
@@ -205,7 +220,15 @@ const VideoPlayback = forwardRef<VideoPlaybackRef, VideoPlaybackProps>(
 		const onPlayStateChangeRef = useRef(onPlayStateChange);
 		const videoReadyRafRef = useRef<number | null>(null);
 		const smoothedAutoFocusRef = useRef<ZoomFocus | null>(null);
+		const syntheticCursorFocusRef = useRef<ZoomFocus | null>(null);
+		const webcamAvoidanceRef = useRef<WebcamAvoidanceTransform>({
+			translateX: 0,
+			translateY: 0,
+			scale: 1,
+		});
 		const prevTargetProgressRef = useRef(0);
+		const webcamLayoutRef = useRef<StyledRenderRect | null>(null);
+		const syntheticCursorUrl = useMemo(() => getSyntheticCursorDataUrl(), []);
 
 		const clampFocusToStage = useCallback((focus: ZoomFocus, depth: ZoomDepth) => {
 			return clampFocusToStageUtil(focus, depth, stageSizeRef.current);
@@ -295,6 +318,7 @@ const VideoPlayback = forwardRef<VideoPlaybackRef, VideoPlaybackProps>(
 				baseMaskRef.current = result.maskRect;
 				cropBoundsRef.current = result.cropBounds;
 				setWebcamLayout(result.webcamRect);
+				webcamLayoutRef.current = result.webcamRect;
 
 				// Reset camera container to identity
 				cameraContainer.scale.set(1);
@@ -480,6 +504,14 @@ const VideoPlayback = forwardRef<VideoPlaybackRef, VideoPlaybackProps>(
 		useEffect(() => {
 			cursorTelemetryRef.current = cursorTelemetry;
 		}, [cursorTelemetry]);
+
+		useEffect(() => {
+			webcamLayoutRef.current = webcamLayout;
+			if (webcamWrapperRef.current) {
+				webcamWrapperRef.current.style.transform = "translate(0px, 0px) scale(1)";
+			}
+			webcamAvoidanceRef.current = { translateX: 0, translateY: 0, scale: 1 };
+		}, [webcamLayout]);
 
 		useEffect(() => {
 			selectedZoomIdRef.current = selectedZoomId;
@@ -1008,6 +1040,62 @@ const VideoPlayback = forwardRef<VideoPlaybackRef, VideoPlaybackProps>(
 					motionIntensity,
 					motionVector,
 				);
+
+				const totalMs = Math.max(1, (videoRef.current?.duration ?? 0) * 1000);
+				const cursorPresentation = computeCursorPresentation({
+					telemetry: cursorTelemetryRef.current,
+					timeMs: currentTimeRef.current * 1000,
+					totalMs,
+					settings: cursorEnhancements,
+					previousFocus: syntheticCursorFocusRef.current,
+					available: cursorRenderMode === "synthetic",
+				});
+
+				if (cursorPresentation) {
+					syntheticCursorFocusRef.current = cursorPresentation.focus;
+				}
+
+				const overlayEl = overlayRef.current;
+				const cursorEl = cursorOverlayRef.current;
+				if (overlayEl && cursorEl) {
+					if (!cursorPresentation) {
+						cursorEl.style.opacity = "0";
+					} else {
+						const overlayWidth = overlayEl.clientWidth;
+						const overlayHeight = overlayEl.clientHeight;
+						const left = cursorPresentation.focus.cx * overlayWidth - cursorPresentation.anchorPx.x;
+						const top = cursorPresentation.focus.cy * overlayHeight - cursorPresentation.anchorPx.y;
+						cursorEl.style.opacity = String(cursorPresentation.opacity);
+						cursorEl.style.left = `${left}px`;
+						cursorEl.style.top = `${top}px`;
+						cursorEl.style.width = `${cursorPresentation.sizePx.width}px`;
+						cursorEl.style.height = `${cursorPresentation.sizePx.height}px`;
+					}
+				}
+
+				const liveCursorFocus =
+					cursorPresentation?.focus ??
+					interpolateCursorAtLoopAware(
+						cursorTelemetryRef.current,
+						currentTimeRef.current * 1000,
+						totalMs,
+						cursorEnhancements.loopForPlayback,
+					);
+				const nextAvoidance = computeWebcamAvoidanceTransform({
+					webcamRect: webcamLayoutRef.current,
+					stageSize: stageSizeRef.current,
+					cursorFocus: liveCursorFocus,
+					enabled:
+						webcamLayoutPreset === "picture-in-picture" && cursorTelemetryRef.current.length > 1,
+				});
+				webcamAvoidanceRef.current = smoothAvoidanceTransform(
+					webcamAvoidanceRef.current,
+					nextAvoidance,
+					0.18,
+				);
+				if (webcamWrapperRef.current) {
+					webcamWrapperRef.current.style.transform = `translate(${webcamAvoidanceRef.current.translateX}px, ${webcamAvoidanceRef.current.translateY}px) scale(${webcamAvoidanceRef.current.scale})`;
+				}
 			};
 
 			app.ticker.add(ticker);
@@ -1016,7 +1104,7 @@ const VideoPlayback = forwardRef<VideoPlaybackRef, VideoPlaybackProps>(
 					app.ticker.remove(ticker);
 				}
 			};
-		}, [pixiReady, videoReady]);
+		}, [pixiReady, videoReady, cursorEnhancements, cursorRenderMode, webcamLayoutPreset]);
 
 		const handleLoadedMetadata = (e: React.SyntheticEvent<HTMLVideoElement, Event>) => {
 			const video = e.currentTarget;
@@ -1226,6 +1314,7 @@ const VideoPlayback = forwardRef<VideoPlaybackRef, VideoPlaybackProps>(
 						const useClipPath = !!clipPath;
 						return (
 							<div
+								ref={webcamWrapperRef}
 								className="absolute"
 								style={{
 									left: webcamLayout?.x ?? 0,
@@ -1234,6 +1323,7 @@ const VideoPlayback = forwardRef<VideoPlaybackRef, VideoPlaybackProps>(
 									height: webcamLayout?.height ?? 0,
 									zIndex: 20,
 									opacity: webcamLayout ? 1 : 0,
+									transformOrigin: "center center",
 									filter:
 										useClipPath && webcamCssBoxShadow !== "none"
 											? `drop-shadow(${webcamCssBoxShadow})`
@@ -1272,6 +1362,22 @@ const VideoPlayback = forwardRef<VideoPlaybackRef, VideoPlaybackProps>(
 						onPointerUp={handleOverlayPointerUp}
 						onPointerLeave={handleOverlayPointerLeave}
 					>
+						<div
+							ref={cursorOverlayRef}
+							className="absolute pointer-events-none transition-opacity duration-150"
+							style={{
+								left: 0,
+								top: 0,
+								width: 28,
+								height: 36,
+								opacity: 0,
+								backgroundImage: `url(${syntheticCursorUrl})`,
+								backgroundPosition: "center",
+								backgroundRepeat: "no-repeat",
+								backgroundSize: "contain",
+								zIndex: 40,
+							}}
+						/>
 						<div
 							ref={focusIndicatorRef}
 							className="absolute rounded-md border border-[#34B27B]/80 bg-[#34B27B]/20 shadow-[0_0_0_1px_rgba(52,178,123,0.35)]"

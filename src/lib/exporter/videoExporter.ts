@@ -1,6 +1,7 @@
 import type {
 	AnnotationRegion,
 	CropRegion,
+	CursorEnhancementSettings,
 	SpeedRegion,
 	TrimRegion,
 	WebcamLayoutPreset,
@@ -38,6 +39,8 @@ interface VideoExporterConfig extends ExportConfig {
 	previewWidth?: number;
 	previewHeight?: number;
 	cursorTelemetry?: import("@/components/video-editor/types").CursorTelemetryPoint[];
+	cursorRenderMode?: "native" | "synthetic";
+	cursorEnhancements?: CursorEnhancementSettings;
 	onProgress?: (progress: ExportProgress) => void;
 }
 
@@ -143,6 +146,8 @@ export class VideoExporter {
 				previewWidth: this.config.previewWidth,
 				previewHeight: this.config.previewHeight,
 				cursorTelemetry: this.config.cursorTelemetry,
+				cursorRenderMode: this.config.cursorRenderMode,
+				cursorEnhancements: this.config.cursorEnhancements,
 			});
 			this.renderer = renderer;
 			await renderer.initialize();

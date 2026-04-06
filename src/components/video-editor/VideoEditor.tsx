@@ -93,6 +93,7 @@ export default function VideoEditor() {
 		webcamLayoutPreset,
 		webcamMaskShape,
 		webcamPosition,
+		cursorEnhancements,
 	} = editorState;
 
 	// ── Non-undoable state
@@ -136,6 +137,7 @@ export default function VideoEditor() {
 	const [freshRecordingSession, setFreshRecordingSession] = useState(false);
 	const [postRecordFlowStatus, setPostRecordFlowStatus] = useState<PostRecordFlowStatus>("hidden");
 	const [pendingSuggestedZooms, setPendingSuggestedZooms] = useState<SuggestedZoomRegion[]>([]);
+	const [cursorRenderMode, setCursorRenderMode] = useState<"native" | "synthetic">("native");
 
 	const playerContainerRef = useRef<HTMLDivElement>(null);
 	const videoPlaybackRef = useRef<VideoPlaybackRef>(null);
@@ -161,10 +163,12 @@ export default function VideoEditor() {
 
 		const webcamSourcePath =
 			webcamVideoSourcePath ?? (webcamVideoPath ? fromFileUrl(webcamVideoPath) : null);
-		return webcamSourcePath
-			? { screenVideoPath, webcamVideoPath: webcamSourcePath }
-			: { screenVideoPath };
-	}, [videoPath, videoSourcePath, webcamVideoPath, webcamVideoSourcePath]);
+		return {
+			screenVideoPath,
+			...(webcamSourcePath ? { webcamVideoPath: webcamSourcePath } : {}),
+			cursorRenderMode,
+		};
+	}, [cursorRenderMode, videoPath, videoSourcePath, webcamVideoPath, webcamVideoSourcePath]);
 
 	const applyLoadedProject = useCallback(
 		async (candidate: unknown, path?: string | null) => {
@@ -196,6 +200,7 @@ export default function VideoEditor() {
 			setWebcamVideoSourcePath(webcamSourcePath);
 			setWebcamVideoPath(webcamSourcePath ? toFileUrl(webcamSourcePath) : null);
 			setCurrentProjectPath(path ?? null);
+			setCursorRenderMode(media.cursorRenderMode === "synthetic" ? "synthetic" : "native");
 
 			pushState({
 				wallpaper: normalizedEditor.wallpaper,
@@ -213,6 +218,7 @@ export default function VideoEditor() {
 				webcamLayoutPreset: normalizedEditor.webcamLayoutPreset,
 				webcamMaskShape: normalizedEditor.webcamMaskShape,
 				webcamPosition: normalizedEditor.webcamPosition,
+				cursorEnhancements: normalizedEditor.cursorEnhancements,
 			});
 			setExportQuality(normalizedEditor.exportQuality);
 			setExportFormat(normalizedEditor.exportFormat);
@@ -280,6 +286,7 @@ export default function VideoEditor() {
 			webcamLayoutPreset,
 			webcamMaskShape,
 			webcamPosition,
+			cursorEnhancements,
 			exportQuality,
 			exportFormat,
 			gifFrameRate,
@@ -303,6 +310,7 @@ export default function VideoEditor() {
 		webcamLayoutPreset,
 		webcamMaskShape,
 		webcamPosition,
+		cursorEnhancements,
 		exportQuality,
 		exportFormat,
 		gifFrameRate,
@@ -338,6 +346,7 @@ export default function VideoEditor() {
 					setWebcamVideoSourcePath(webcamSourcePath);
 					setWebcamVideoPath(webcamSourcePath ? toFileUrl(webcamSourcePath) : null);
 					setCurrentProjectPath(null);
+					setCursorRenderMode(session.cursorRenderMode === "synthetic" ? "synthetic" : "native");
 					setLastSavedSnapshot(
 						createProjectSnapshot(
 							webcamSourcePath
@@ -359,8 +368,12 @@ export default function VideoEditor() {
 					setWebcamVideoSourcePath(null);
 					setWebcamVideoPath(null);
 					setCurrentProjectPath(null);
+					setCursorRenderMode("native");
 					setLastSavedSnapshot(
-						createProjectSnapshot({ screenVideoPath: sourcePath }, INITIAL_EDITOR_STATE),
+						createProjectSnapshot(
+							{ screenVideoPath: sourcePath, cursorRenderMode: "native" },
+							INITIAL_EDITOR_STATE,
+						),
 					);
 					setFreshRecordingSession(false);
 				} else {
@@ -426,6 +439,7 @@ export default function VideoEditor() {
 				webcamLayoutPreset,
 				webcamMaskShape,
 				webcamPosition,
+				cursorEnhancements,
 				exportQuality,
 				exportFormat,
 				gifFrameRate,
@@ -481,6 +495,7 @@ export default function VideoEditor() {
 			webcamLayoutPreset,
 			webcamMaskShape,
 			webcamPosition,
+			cursorEnhancements,
 			exportQuality,
 			exportFormat,
 			gifFrameRate,
@@ -1290,6 +1305,8 @@ export default function VideoEditor() {
 						previewWidth,
 						previewHeight,
 						cursorTelemetry,
+						cursorRenderMode,
+						cursorEnhancements,
 						onProgress: (progress: ExportProgress) => {
 							setExportProgress(progress);
 						},
@@ -1423,6 +1440,8 @@ export default function VideoEditor() {
 						previewWidth,
 						previewHeight,
 						cursorTelemetry,
+						cursorRenderMode,
+						cursorEnhancements,
 						onProgress: (progress: ExportProgress) => {
 							setExportProgress(progress);
 						},
@@ -1493,6 +1512,8 @@ export default function VideoEditor() {
 			exportQuality,
 			handleExportSaved,
 			cursorTelemetry,
+			cursorRenderMode,
+			cursorEnhancements,
 		],
 	);
 
@@ -1713,6 +1734,8 @@ export default function VideoEditor() {
 											onAnnotationPositionChange={handleAnnotationPositionChange}
 											onAnnotationSizeChange={handleAnnotationSizeChange}
 											cursorTelemetry={cursorTelemetry}
+											cursorRenderMode={cursorRenderMode}
+											cursorEnhancements={cursorEnhancements}
 										/>
 									</div>
 								</div>
@@ -1843,6 +1866,10 @@ export default function VideoEditor() {
 						gifLoop={gifLoop}
 						onGifLoopChange={setGifLoop}
 						gifSizePreset={gifSizePreset}
+						cursorRenderMode={cursorRenderMode}
+						cursorEnhancements={cursorEnhancements}
+						onCursorEnhancementsChange={(value) => updateState({ cursorEnhancements: value })}
+						onCursorEnhancementsCommit={commitState}
 						onGifSizePresetChange={setGifSizePreset}
 						gifOutputDimensions={calculateOutputDimensions(
 							videoPlaybackRef.current?.video?.videoWidth || 1920,

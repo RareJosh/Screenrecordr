@@ -1,6 +1,7 @@
 export interface ProjectMedia {
 	screenVideoPath: string;
 	webcamVideoPath?: string;
+	cursorRenderMode?: "native" | "synthetic";
 }
 
 export interface RecordingSession extends ProjectMedia {
@@ -16,6 +17,7 @@ export interface StoreRecordedSessionInput {
 	screen: RecordedVideoAssetInput;
 	webcam?: RecordedVideoAssetInput;
 	createdAt?: number;
+	cursorRenderMode?: "native" | "synthetic";
 }
 
 function normalizePath(value: unknown): string | undefined {
@@ -40,12 +42,18 @@ export function normalizeProjectMedia(candidate: unknown): ProjectMedia | null {
 	}
 
 	const webcamVideoPath = normalizePath(raw.webcamVideoPath);
+	const cursorRenderMode =
+		raw.cursorRenderMode === "synthetic"
+			? "synthetic"
+			: raw.cursorRenderMode === "native"
+				? "native"
+				: undefined;
 
-	return webcamVideoPath
-		? { screenVideoPath, webcamVideoPath }
-		: {
-				screenVideoPath,
-			};
+	return {
+		screenVideoPath,
+		...(webcamVideoPath ? { webcamVideoPath } : {}),
+		...(cursorRenderMode ? { cursorRenderMode } : {}),
+	};
 }
 
 export function normalizeRecordingSession(candidate: unknown): RecordingSession | null {

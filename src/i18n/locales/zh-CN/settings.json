@@ -10,6 +10,17 @@
 			"autoDescription": "摄像头跟随录制时的光标位置"
 		}
 	},
+	"cursor": {
+		"title": "光标",
+		"description": "使用录制到的光标遥测来平滑、放大，并在光标静止时自动隐藏。",
+		"synthetic": "增强",
+		"native": "原生",
+		"enhanced": "增强光标",
+		"size": "光标大小",
+		"smoothing": "光标平滑",
+		"hideStatic": "静止时隐藏",
+		"loop": "循环播放"
+	},
 	"speed": {
 		"playbackSpeed": "播放速度",
 		"selectRegion": "选择要调整的速度区域",

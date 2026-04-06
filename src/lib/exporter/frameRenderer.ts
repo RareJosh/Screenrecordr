@@ -11,6 +11,7 @@ import { MotionBlurFilter } from "pixi-filters/motion-blur";
 import type {
 	AnnotationRegion,
 	CropRegion,
+	CursorEnhancementSettings,
 	SpeedRegion,
 	WebcamLayoutPreset,
 	ZoomDepth,
@@ -25,6 +26,15 @@ import {
 	ZOOM_SCALE_DEADZONE,
 	ZOOM_TRANSLATION_DEADZONE_PX,
 } from "@/components/video-editor/videoPlayback/constants";
+import {
+	computeCursorPresentation,
+	computeWebcamAvoidanceTransform,
+	drawSyntheticCursor,
+	getSyntheticCursorDataUrl,
+	interpolateCursorAtLoopAware,
+	smoothAvoidanceTransform,
+	type WebcamAvoidanceTransform,
+} from "@/components/video-editor/videoPlayback/cursorEnhancementUtils";
 import {
 	adaptiveSmoothFactor,
 	smoothCursorFocus,
@@ -77,6 +87,8 @@ interface FrameRenderConfig {
 	previewWidth?: number;
 	previewHeight?: number;
 	cursorTelemetry?: import("@/components/video-editor/types").CursorTelemetryPoint[];
+	cursorRenderMode?: "native" | "synthetic";
+	cursorEnhancements?: CursorEnhancementSettings;
 }
 
 interface AnimationState {
@@ -119,8 +131,15 @@ export class FrameRenderer {
 	private currentVideoTime = 0;
 	private motionBlurState: MotionBlurState = createMotionBlurState();
 	private smoothedAutoFocus: { cx: number; cy: number } | null = null;
+	private syntheticCursorFocus: { cx: number; cy: number } | null = null;
 	private prevAnimationTimeMs: number | null = null;
 	private prevTargetProgress = 0;
+	private cursorImage: HTMLImageElement | null = null;
+	private webcamAvoidanceTransform: WebcamAvoidanceTransform = {
+		translateX: 0,
+		translateY: 0,
+		scale: 1,
+	};
 
 	constructor(config: FrameRenderConfig) {
 		this.config = config;
@@ -210,6 +229,11 @@ export class FrameRenderer {
 		this.maskGraphics = new Graphics();
 		this.videoContainer.addChild(this.maskGraphics);
 		this.videoContainer.mask = this.maskGraphics;
+
+		if (this.config.cursorRenderMode === "synthetic") {
+			this.cursorImage = new Image();
+			this.cursorImage.src = getSyntheticCursorDataUrl();
+		}
 	}
 
 	private async setupBackground(): Promise<void> {
@@ -397,8 +421,59 @@ export class FrameRenderer {
 		// Render the PixiJS stage to its canvas (video only, transparent background)
 		this.app.renderer.render(this.app.stage);
 
+		const cursorPresentation = computeCursorPresentation({
+			telemetry: this.config.cursorTelemetry ?? [],
+			timeMs,
+			totalMs: Math.max(
+				timeMs + 1,
+				(this.config.cursorTelemetry?.[this.config.cursorTelemetry.length - 1]?.timeMs ?? 0) + 1,
+			),
+			settings: this.config.cursorEnhancements ?? {
+				enabled: true,
+				smoothing: 0.24,
+				scale: 1.35,
+				hideStatic: true,
+				idleDelayMs: 850,
+				loopForPlayback: false,
+			},
+			previousFocus: this.syntheticCursorFocus,
+			available: this.config.cursorRenderMode === "synthetic",
+		});
+		if (cursorPresentation) {
+			this.syntheticCursorFocus = cursorPresentation.focus;
+		}
+
+		const cursorFocusForAvoidance =
+			cursorPresentation?.focus ??
+			interpolateCursorAtLoopAware(
+				this.config.cursorTelemetry ?? [],
+				timeMs,
+				Math.max(
+					timeMs + 1,
+					(this.config.cursorTelemetry?.[this.config.cursorTelemetry.length - 1]?.timeMs ?? 0) + 1,
+				),
+				this.config.cursorEnhancements?.loopForPlayback ?? false,
+			);
+
+		const nextAvoidanceTransform = computeWebcamAvoidanceTransform({
+			webcamRect: this.layoutCache?.webcamRect ?? null,
+			stageSize: this.layoutCache?.stageSize ?? {
+				width: this.config.width,
+				height: this.config.height,
+			},
+			cursorFocus: cursorFocusForAvoidance,
+			enabled:
+				this.config.webcamLayoutPreset === "picture-in-picture" &&
+				(this.config.cursorTelemetry?.length ?? 0) > 1,
+		});
+		this.webcamAvoidanceTransform = smoothAvoidanceTransform(
+			this.webcamAvoidanceTransform,
+			nextAvoidanceTransform,
+			0.18,
+		);
+
 		// Composite with shadows to final output canvas
-		this.compositeWithShadows(webcamFrame);
+		this.compositeWithShadows(webcamFrame, cursorPresentation);
 
 		// Render annotations on top if present
 		if (
@@ -676,7 +751,10 @@ export class FrameRenderer {
 		);
 	}
 
-	private compositeWithShadows(webcamFrame?: VideoFrame | null): void {
+	private compositeWithShadows(
+		webcamFrame?: VideoFrame | null,
+		cursorPresentation?: ReturnType<typeof computeCursorPresentation> | null,
+	): void {
 		if (!this.compositeCanvas || !this.compositeCtx || !this.app) return;
 
 		const videoCanvas = this.app.canvas as HTMLCanvasElement;
@@ -736,15 +814,25 @@ export class FrameRenderer {
 		if (webcamFrame && webcamRect) {
 			const preset = getWebcamLayoutPresetDefinition(this.config.webcamLayoutPreset);
 			const shape = webcamRect.maskShape ?? this.config.webcamMaskShape ?? "rectangle";
+			const adjustedWidth = webcamRect.width * this.webcamAvoidanceTransform.scale;
+			const adjustedHeight = webcamRect.height * this.webcamAvoidanceTransform.scale;
+			const adjustedX =
+				webcamRect.x +
+				this.webcamAvoidanceTransform.translateX +
+				(webcamRect.width - adjustedWidth) / 2;
+			const adjustedY =
+				webcamRect.y +
+				this.webcamAvoidanceTransform.translateY +
+				(webcamRect.height - adjustedHeight) / 2;
 			ctx.save();
 			drawCanvasClipPath(
 				ctx,
-				webcamRect.x,
-				webcamRect.y,
-				webcamRect.width,
-				webcamRect.height,
+				adjustedX,
+				adjustedY,
+				adjustedWidth,
+				adjustedHeight,
 				shape,
-				webcamRect.borderRadius,
+				webcamRect.borderRadius * this.webcamAvoidanceTransform.scale,
 			);
 			if (preset.shadow) {
 				ctx.shadowColor = preset.shadow.color;
@@ -757,12 +845,16 @@ export class FrameRenderer {
 			ctx.clip();
 			ctx.drawImage(
 				webcamFrame as unknown as CanvasImageSource,
-				webcamRect.x,
-				webcamRect.y,
-				webcamRect.width,
-				webcamRect.height,
+				adjustedX,
+				adjustedY,
+				adjustedWidth,
+				adjustedHeight,
 			);
 			ctx.restore();
+		}
+
+		if (this.cursorImage && cursorPresentation && this.layoutCache) {
+			drawSyntheticCursor(ctx, this.cursorImage, cursorPresentation, this.layoutCache.stageSize);
 		}
 	}
 

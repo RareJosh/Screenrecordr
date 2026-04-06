@@ -10,6 +10,17 @@
 			"autoDescription": "Camera follows the recorded cursor position"
 		}
 	},
+	"cursor": {
+		"title": "Cursor",
+		"description": "Use the recorded cursor telemetry to smooth, resize, and optionally hide the cursor when it is idle.",
+		"synthetic": "Enhanced",
+		"native": "Native",
+		"enhanced": "Enhanced cursor",
+		"size": "Cursor size",
+		"smoothing": "Cursor smoothing",
+		"hideStatic": "Hide when idle",
+		"loop": "Loop for playback"
+	},
 	"speed": {
 		"playbackSpeed": "Playback Speed",
 		"selectRegion": "Select a speed region to adjust",

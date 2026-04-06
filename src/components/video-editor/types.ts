@@ -4,6 +4,24 @@ export type ZoomDepth = 1 | 2 | 3 | 4 | 5 | 6;
 export type ZoomFocusMode = "manual" | "auto";
 export type { WebcamLayoutPreset };
 
+export interface CursorEnhancementSettings {
+	enabled: boolean;
+	smoothing: number;
+	scale: number;
+	hideStatic: boolean;
+	idleDelayMs: number;
+	loopForPlayback: boolean;
+}
+
+export const DEFAULT_CURSOR_ENHANCEMENTS: CursorEnhancementSettings = {
+	enabled: true,
+	smoothing: 0.24,
+	scale: 1.35,
+	hideStatic: true,
+	idleDelayMs: 850,
+	loopForPlayback: false,
+};
+
 export const DEFAULT_WEBCAM_LAYOUT_PRESET: WebcamLayoutPreset = "picture-in-picture";
 
 export type WebcamMaskShape = "rectangle" | "circle" | "square" | "rounded";

@@ -2,6 +2,7 @@ import GIF from "gif.js";
 import type {
 	AnnotationRegion,
 	CropRegion,
+	CursorEnhancementSettings,
 	SpeedRegion,
 	TrimRegion,
 	WebcamLayoutPreset,
@@ -47,6 +48,8 @@ interface GifExporterConfig {
 	previewWidth?: number;
 	previewHeight?: number;
 	cursorTelemetry?: import("@/components/video-editor/types").CursorTelemetryPoint[];
+	cursorRenderMode?: "native" | "synthetic";
+	cursorEnhancements?: CursorEnhancementSettings;
 	onProgress?: (progress: ExportProgress) => void;
 }
 
@@ -150,6 +153,8 @@ export class GifExporter {
 				previewWidth: this.config.previewWidth,
 				previewHeight: this.config.previewHeight,
 				cursorTelemetry: this.config.cursorTelemetry,
+				cursorRenderMode: this.config.cursorRenderMode,
+				cursorEnhancements: this.config.cursorEnhancements,
 			});
 			await this.renderer.initialize();
 

@@ -38,6 +38,7 @@ const MIC_GAIN_BOOST = 1.4;
 const WEBCAM_TARGET_WIDTH = 1280;
 const WEBCAM_TARGET_HEIGHT = 720;
 const WEBCAM_TARGET_FRAME_RATE = 30;
+const HIDE_CURSOR_CONSTRAINT = "never";
 
 type UseScreenRecorderReturn = {
 	recording: boolean;
@@ -110,6 +111,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 	const allowAutoFinalize = useRef(false);
 	const discardRecordingId = useRef<number | null>(null);
 	const restarting = useRef(false);
+	const cursorRenderModeRef = useRef<"native" | "synthetic">("native");
 
 	const getRecordingDurationMs = useCallback(() => {
 		const segmentDuration =
@@ -254,6 +256,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 								}
 							: undefined,
 						createdAt: activeRecordingId,
+						cursorRenderMode: cursorRenderModeRef.current,
 					});
 
 					if (!result.success) {
@@ -376,6 +379,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 			let screenMediaStream: MediaStream;
 
 			const videoConstraints = {
+				cursor: HIDE_CURSOR_CONSTRAINT,
 				mandatory: {
 					chromeMediaSource: CHROME_MEDIA_SOURCE,
 					chromeMediaSourceId: selectedSource.id,
@@ -494,6 +498,7 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 
 			try {
 				await videoTrack.applyConstraints({
+					advanced: [{ cursor: HIDE_CURSOR_CONSTRAINT } as MediaTrackConstraintSet],
 					frameRate: { ideal: TARGET_FRAME_RATE, max: TARGET_FRAME_RATE },
 					width: { ideal: TARGET_WIDTH, max: TARGET_WIDTH },
 					height: { ideal: TARGET_HEIGHT, max: TARGET_HEIGHT },
@@ -504,6 +509,12 @@ export function useScreenRecorder(): UseScreenRecorderReturn {
 					constraintError,
 				);
 			}
+
+			cursorRenderModeRef.current =
+				(videoTrack.getSettings() as MediaTrackSettings & { cursor?: string }).cursor ===
+				HIDE_CURSOR_CONSTRAINT
+					? "synthetic"
+					: "native";
 
 			let {
 				width = DEFAULT_WIDTH,

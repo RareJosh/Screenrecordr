@@ -5,10 +5,12 @@ import { ASPECT_RATIOS, type AspectRatio } from "@/utils/aspectRatioUtils";
 import {
 	type AnnotationRegion,
 	type CropRegion,
+	type CursorEnhancementSettings,
 	DEFAULT_ANNOTATION_POSITION,
 	DEFAULT_ANNOTATION_SIZE,
 	DEFAULT_ANNOTATION_STYLE,
 	DEFAULT_CROP_REGION,
+	DEFAULT_CURSOR_ENHANCEMENTS,
 	DEFAULT_FIGURE_DATA,
 	DEFAULT_PLAYBACK_SPEED,
 	DEFAULT_WEBCAM_LAYOUT_PRESET,
@@ -48,6 +50,7 @@ export interface ProjectEditorState {
 	webcamLayoutPreset: WebcamLayoutPreset;
 	webcamMaskShape: WebcamMaskShape;
 	webcamPosition: WebcamPosition | null;
+	cursorEnhancements: CursorEnhancementSettings;
 	exportQuality: ExportQuality;
 	exportFormat: ExportFormat;
 	gifFrameRate: GifFrameRate;
@@ -373,6 +376,29 @@ export function normalizeProjectEditor(editor: Partial<ProjectEditorState>): Pro
 						cy: clamp((editor.webcamPosition as WebcamPosition).cy, 0, 1),
 					}
 				: DEFAULT_WEBCAM_POSITION,
+		cursorEnhancements: {
+			enabled:
+				typeof editor.cursorEnhancements?.enabled === "boolean"
+					? editor.cursorEnhancements.enabled
+					: DEFAULT_CURSOR_ENHANCEMENTS.enabled,
+			smoothing: isFiniteNumber(editor.cursorEnhancements?.smoothing)
+				? clamp(editor.cursorEnhancements.smoothing, 0.05, 0.5)
+				: DEFAULT_CURSOR_ENHANCEMENTS.smoothing,
+			scale: isFiniteNumber(editor.cursorEnhancements?.scale)
+				? clamp(editor.cursorEnhancements.scale, 0.8, 2.25)
+				: DEFAULT_CURSOR_ENHANCEMENTS.scale,
+			hideStatic:
+				typeof editor.cursorEnhancements?.hideStatic === "boolean"
+					? editor.cursorEnhancements.hideStatic
+					: DEFAULT_CURSOR_ENHANCEMENTS.hideStatic,
+			idleDelayMs: isFiniteNumber(editor.cursorEnhancements?.idleDelayMs)
+				? clamp(editor.cursorEnhancements.idleDelayMs, 250, 2500)
+				: DEFAULT_CURSOR_ENHANCEMENTS.idleDelayMs,
+			loopForPlayback:
+				typeof editor.cursorEnhancements?.loopForPlayback === "boolean"
+					? editor.cursorEnhancements.loopForPlayback
+					: DEFAULT_CURSOR_ENHANCEMENTS.loopForPlayback,
+		},
 		exportQuality:
 			editor.exportQuality === "medium" || editor.exportQuality === "source"
 				? editor.exportQuality

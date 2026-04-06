@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import type {
 	AnnotationRegion,
 	CropRegion,
+	CursorEnhancementSettings,
 	SpeedRegion,
 	TrimRegion,
 	WebcamLayoutPreset,
@@ -11,6 +12,7 @@ import type {
 } from "@/components/video-editor/types";
 import {
 	DEFAULT_CROP_REGION,
+	DEFAULT_CURSOR_ENHANCEMENTS,
 	DEFAULT_WEBCAM_LAYOUT_PRESET,
 	DEFAULT_WEBCAM_MASK_SHAPE,
 	DEFAULT_WEBCAM_POSITION,
@@ -35,6 +37,7 @@ export interface EditorState {
 	webcamLayoutPreset: WebcamLayoutPreset;
 	webcamMaskShape: WebcamMaskShape;
 	webcamPosition: WebcamPosition | null;
+	cursorEnhancements: CursorEnhancementSettings;
 }
 
 export const INITIAL_EDITOR_STATE: EditorState = {
@@ -53,6 +56,7 @@ export const INITIAL_EDITOR_STATE: EditorState = {
 	webcamLayoutPreset: DEFAULT_WEBCAM_LAYOUT_PRESET,
 	webcamMaskShape: DEFAULT_WEBCAM_MASK_SHAPE,
 	webcamPosition: DEFAULT_WEBCAM_POSITION,
+	cursorEnhancements: DEFAULT_CURSOR_ENHANCEMENTS,
 };
 
 type StateUpdate = Partial<EditorState> | ((prev: EditorState) => Partial<EditorState>);

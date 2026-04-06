@@ -48,6 +48,7 @@ import type {
 	AnnotationRegion,
 	AnnotationType,
 	CropRegion,
+	CursorEnhancementSettings,
 	FigureData,
 	PlaybackSpeed,
 	WebcamLayoutPreset,
@@ -150,6 +151,10 @@ interface SettingsPanelProps {
 	onWebcamLayoutPresetChange?: (preset: WebcamLayoutPreset) => void;
 	webcamMaskShape?: import("./types").WebcamMaskShape;
 	onWebcamMaskShapeChange?: (shape: import("./types").WebcamMaskShape) => void;
+	cursorRenderMode?: "native" | "synthetic";
+	cursorEnhancements?: CursorEnhancementSettings;
+	onCursorEnhancementsChange?: (value: CursorEnhancementSettings) => void;
+	onCursorEnhancementsCommit?: () => void;
 }
 
 export default SettingsPanel;
@@ -223,6 +228,10 @@ export function SettingsPanel({
 	onWebcamLayoutPresetChange,
 	webcamMaskShape = "rectangle",
 	onWebcamMaskShapeChange,
+	cursorRenderMode = "native",
+	cursorEnhancements,
+	onCursorEnhancementsChange,
+	onCursorEnhancementsCommit,
 }: SettingsPanelProps) {
 	const t = useScopedT("settings");
 	const [wallpaperPaths, setWallpaperPaths] = useState<string[]>([]);
@@ -268,6 +277,16 @@ export function SettingsPanel({
 	const cropSnapshotRef = useRef<CropRegion | null>(null);
 	const [cropAspectLocked, setCropAspectLocked] = useState(false);
 	const [cropAspectRatio, setCropAspectRatio] = useState("");
+	const cursorEnhancementState =
+		cursorEnhancements ??
+		({
+			enabled: true,
+			smoothing: 0.24,
+			scale: 1.35,
+			hideStatic: true,
+			idleDelayMs: 850,
+			loopForPlayback: false,
+		} satisfies CursorEnhancementSettings);
 
 	const videoWidth = videoElement?.videoWidth || 1920;
 	const videoHeight = videoElement?.videoHeight || 1080;
@@ -545,6 +564,115 @@ export function SettingsPanel({
 									{t("zoom.focusMode.autoDescription")}
 								</p>
 							)}
+						</div>
+					)}
+					{hasCursorTelemetry && (
+						<div className="mt-3 rounded-lg border border-white/5 bg-white/5 p-3">
+							<div className="flex items-center justify-between">
+								<span className="text-sm font-medium text-slate-200">{t("cursor.title")}</span>
+								<span className="text-[10px] uppercase tracking-wider text-slate-500">
+									{cursorRenderMode === "synthetic" ? t("cursor.synthetic") : t("cursor.native")}
+								</span>
+							</div>
+							<p className="mt-1 text-[10px] text-slate-500">{t("cursor.description")}</p>
+							<div className="mt-3 space-y-3">
+								<div className="flex items-center justify-between rounded-lg border border-white/5 bg-black/20 px-3 py-2">
+									<span className="text-[11px] font-medium text-slate-300">
+										{t("cursor.enhanced")}
+									</span>
+									<Switch
+										checked={cursorEnhancementState.enabled && cursorRenderMode === "synthetic"}
+										disabled={cursorRenderMode !== "synthetic"}
+										onCheckedChange={(checked) =>
+											onCursorEnhancementsChange?.({
+												...cursorEnhancementState,
+												enabled: checked,
+											})
+										}
+										className="data-[state=checked]:bg-[#34B27B] scale-90"
+									/>
+								</div>
+								<div className="rounded-lg border border-white/5 bg-black/20 p-3">
+									<div className="flex items-center justify-between mb-1">
+										<span className="text-[11px] font-medium text-slate-300">
+											{t("cursor.size")}
+										</span>
+										<span className="text-[10px] text-slate-500 font-mono">
+											{cursorEnhancementState.scale.toFixed(2)}×
+										</span>
+									</div>
+									<Slider
+										value={[cursorEnhancementState.scale]}
+										onValueChange={([value]) =>
+											onCursorEnhancementsChange?.({
+												...cursorEnhancementState,
+												scale: value,
+											})
+										}
+										onValueCommit={() => onCursorEnhancementsCommit?.()}
+										min={0.8}
+										max={2.25}
+										step={0.05}
+										className="w-full [&_[role=slider]]:bg-[#34B27B] [&_[role=slider]]:border-[#34B27B] [&_[role=slider]]:h-3 [&_[role=slider]]:w-3"
+									/>
+								</div>
+								<div className="rounded-lg border border-white/5 bg-black/20 p-3">
+									<div className="flex items-center justify-between mb-1">
+										<span className="text-[11px] font-medium text-slate-300">
+											{t("cursor.smoothing")}
+										</span>
+										<span className="text-[10px] text-slate-500 font-mono">
+											{cursorEnhancementState.smoothing.toFixed(2)}
+										</span>
+									</div>
+									<Slider
+										value={[cursorEnhancementState.smoothing]}
+										onValueChange={([value]) =>
+											onCursorEnhancementsChange?.({
+												...cursorEnhancementState,
+												smoothing: value,
+											})
+										}
+										onValueCommit={() => onCursorEnhancementsCommit?.()}
+										min={0.05}
+										max={0.5}
+										step={0.01}
+										className="w-full [&_[role=slider]]:bg-[#34B27B] [&_[role=slider]]:border-[#34B27B] [&_[role=slider]]:h-3 [&_[role=slider]]:w-3"
+									/>
+								</div>
+								<div className="grid grid-cols-2 gap-2">
+									<div className="flex items-center justify-between rounded-lg border border-white/5 bg-black/20 px-3 py-2">
+										<span className="text-[11px] font-medium text-slate-300">
+											{t("cursor.hideStatic")}
+										</span>
+										<Switch
+											checked={cursorEnhancementState.hideStatic}
+											onCheckedChange={(checked) =>
+												onCursorEnhancementsChange?.({
+													...cursorEnhancementState,
+													hideStatic: checked,
+												})
+											}
+											className="data-[state=checked]:bg-[#34B27B] scale-90"
+										/>
+									</div>
+									<div className="flex items-center justify-between rounded-lg border border-white/5 bg-black/20 px-3 py-2">
+										<span className="text-[11px] font-medium text-slate-300">
+											{t("cursor.loop")}
+										</span>
+										<Switch
+											checked={cursorEnhancementState.loopForPlayback}
+											onCheckedChange={(checked) =>
+												onCursorEnhancementsChange?.({
+													...cursorEnhancementState,
+													loopForPlayback: checked,
+												})
+											}
+											className="data-[state=checked]:bg-[#34B27B] scale-90"
+										/>
+									</div>
+								</div>
+							</div>
 						</div>
 					)}
 					{zoomEnabled && (

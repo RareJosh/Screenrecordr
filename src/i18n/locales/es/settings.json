@@ -10,6 +10,17 @@
 			"autoDescription": "La cámara sigue la posición del cursor grabado"
 		}
 	},
+	"cursor": {
+		"title": "Cursor",
+		"description": "Usa la telemetría del cursor grabado para suavizarlo, ampliarlo y ocultarlo cuando esté quieto.",
+		"synthetic": "Mejorado",
+		"native": "Nativo",
+		"enhanced": "Cursor mejorado",
+		"size": "Tamaño del cursor",
+		"smoothing": "Suavizado del cursor",
+		"hideStatic": "Ocultar si está quieto",
+		"loop": "Repetir en reproducción"
+	},
 	"speed": {
 		"playbackSpeed": "Velocidad de reproducción",
 		"selectRegion": "Selecciona una región de velocidad para ajustar",

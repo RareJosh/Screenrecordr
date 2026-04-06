@@ -38,6 +38,7 @@ import {
 	createMotionBlurState,
 	type MotionBlurState,
 } from "@/components/video-editor/videoPlayback/zoomTransform";
+import { getAssetPath } from "@/lib/assetPath";
 import {
 	computeCompositeLayout,
 	getWebcamLayoutPresetDefinition,
@@ -241,7 +242,7 @@ export class FrameRenderer {
 				} else if (wallpaper.startsWith("file://") || wallpaper.startsWith("data:")) {
 					imageUrl = wallpaper;
 				} else {
-					imageUrl = window.location.origin + wallpaper;
+					imageUrl = await getAssetPath(wallpaper.replace(/^\/+/, ""));
 				}
 
 				await new Promise<void>((resolve, reject) => {

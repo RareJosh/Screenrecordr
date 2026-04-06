@@ -423,8 +423,8 @@ export function SettingsPanel({
 		event.stopPropagation();
 		setCustomImages((prev) => prev.filter((img) => img !== imageUrl));
 		// If the removed image was selected, clear selection
-		if (selected === imageUrl) {
-			onWallpaperChange(wallpaperPaths[0] || WALLPAPER_RELATIVE[0]);
+		if (selected === imageUrl && wallpaperPaths[0]) {
+			onWallpaperChange(wallpaperPaths[0]);
 		}
 	};
 
@@ -948,10 +948,7 @@ export function SettingsPanel({
 												);
 											})}
 
-											{(wallpaperPaths.length > 0
-												? wallpaperPaths
-												: WALLPAPER_RELATIVE.map((p) => `/${p}`)
-											).map((path) => {
+											{wallpaperPaths.map((path) => {
 												const isSelected = (() => {
 													if (!selected) return false;
 													if (selected === path) return true;

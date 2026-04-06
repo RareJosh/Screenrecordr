@@ -266,10 +266,7 @@ export function LaunchSetupStep({
 								await setWebcamEnabled(false);
 								return;
 							}
-							const enabled = await setWebcamEnabled(true);
-							if (!enabled) {
-								onClearWebcamError();
-							}
+							await setWebcamEnabled(true);
 						})();
 					}}
 				>

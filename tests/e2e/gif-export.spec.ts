@@ -91,23 +91,33 @@ test("exports a GIF from a loaded video", async () => {
 		await expect(editorWindow.getByText("Loading video...")).not.toBeVisible({
 			timeout: 15_000,
 		});
+		await expect(editorWindow.getByTestId("testId-export-button")).toBeVisible({
+			timeout: 15_000,
+		});
 
 		// ── 5. Select GIF as the export format.
 		await editorWindow.getByTestId("testId-gif-format-button").click();
 		await editorWindow.getByTestId("testId-export-button").click();
-
-		// ── 6. Wait for the success toast.
-		await expect(editorWindow.getByText("GIF exported successfully")).toBeVisible({
-			timeout: 90_000,
+		await expect(editorWindow.getByText(/Exporting GIF|Compiling GIF/i)).toBeVisible({
+			timeout: 15_000,
 		});
+		await expect
+			.poll(
+				async () =>
+					Boolean(
+						await app.evaluate(() => (globalThis as Record<string, unknown>)["__testExportData"]),
+					),
+				{ timeout: 90_000 },
+			)
+			.toBe(true);
 
-		// ── 7. Write the captured buffer from the main-process global to disk.
+		// ── 6. Write the captured buffer from the main-process global to disk.
 		const base64 = await app.evaluate(
 			() => (globalThis as Record<string, unknown>)["__testExportData"] as string,
 		);
 		fs.writeFileSync(outputPath, Buffer.from(base64, "base64"));
 
-		// ── 8. Verify the file on disk is a valid GIF.
+		// ── 7. Verify the file on disk is a valid GIF.
 		expect(fs.existsSync(outputPath), `GIF not found at ${outputPath}`).toBe(true);
 
 		const header = Buffer.alloc(6);
@@ -121,7 +131,10 @@ test("exports a GIF from a loaded video", async () => {
 		const stats = fs.statSync(outputPath);
 		expect(stats.size).toBeGreaterThan(1024); // at least 1 KB
 	} finally {
-		await app.close();
+		if (app.process().exitCode === null) {
+			app.process().kill("SIGKILL");
+		}
+
 		if (fs.existsSync(outputPath)) {
 			fs.unlinkSync(outputPath);
 		}

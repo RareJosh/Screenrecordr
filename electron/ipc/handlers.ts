@@ -461,7 +461,9 @@ export function registerIpcHandlers(
 				const assetPath = path.join(process.resourcesPath, "assets");
 				return pathToFileURL(`${assetPath}${path.sep}`).toString();
 			}
-			const assetPath = path.join(app.getAppPath(), "public", "assets");
+			// Unpackaged Electron builds run from dist-electron/, but the source assets
+			// still live in the project-level public/ directory.
+			const assetPath = path.join(app.getAppPath(), "..", "public");
 			return pathToFileURL(`${assetPath}${path.sep}`).toString();
 		} catch (err) {
 			console.error("Failed to resolve asset base path:", err);

@@ -21,17 +21,17 @@ export function createHudOverlayWindow(): BrowserWindow {
 	const primaryDisplay = screen.getPrimaryDisplay();
 	const { workArea } = primaryDisplay;
 
-	const windowWidth = Math.min(1220, Math.max(980, Math.floor(workArea.width * 0.82)));
-	const windowHeight = Math.min(820, Math.max(700, Math.floor(workArea.height * 0.82)));
+	const windowWidth = Math.min(1140, Math.max(980, Math.floor(workArea.width * 0.72)));
+	const windowHeight = Math.min(740, Math.max(620, Math.floor(workArea.height * 0.68)));
 
 	const x = Math.floor(workArea.x + (workArea.width - windowWidth) / 2);
-	const y = Math.floor(workArea.y + workArea.height - windowHeight - 5);
+	const y = Math.floor(workArea.y + (workArea.height - windowHeight) / 2);
 
 	const win = new BrowserWindow({
 		width: windowWidth,
 		height: windowHeight,
 		minWidth: 960,
-		minHeight: 700,
+		minHeight: 620,
 		x: x,
 		y: y,
 		frame: false,

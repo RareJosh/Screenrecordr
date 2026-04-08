@@ -126,8 +126,8 @@ export function LaunchSetupStep({
 	recording,
 }: LaunchSetupStepProps) {
 	return (
-		<div className="grid gap-6 xl:grid-cols-[1.12fr_0.88fr] xl:items-start">
-			<div className="space-y-5">
+		<div className="grid gap-5 xl:grid-cols-[1.06fr_0.94fr] xl:items-start">
+			<div className="space-y-4">
 				<div className="flex items-center justify-between gap-4">
 					<Button
 						type="button"
@@ -143,11 +143,11 @@ export function LaunchSetupStep({
 					</div>
 				</div>
 
-				<div className="space-y-1.5">
-					<h2 className="text-3xl font-semibold text-white sm:text-4xl">
+				<div className="space-y-1">
+					<h2 className="text-[34px] font-semibold leading-tight text-white sm:text-[40px]">
 						Check your setup, then hit record.
 					</h2>
-					<p className="max-w-[34rem] text-sm leading-6 text-white/56 sm:text-base">
+					<p className="max-w-[28rem] text-sm leading-6 text-white/54 sm:text-[15px]">
 						Make sure the composition looks right, then start.
 					</p>
 				</div>
@@ -161,7 +161,7 @@ export function LaunchSetupStep({
 				/>
 			</div>
 
-			<div className="space-y-3 rounded-[32px] border border-white/10 bg-[#11161f]/92 p-4 shadow-[0_32px_90px_rgba(0,0,0,0.42)] sm:p-5">
+			<div className="space-y-3 rounded-[30px] border border-white/10 bg-[#11161f]/92 p-3.5 shadow-[0_28px_80px_rgba(0,0,0,0.4)] sm:p-4.5">
 				<div className="space-y-3 rounded-3xl border border-white/10 bg-white/[0.04] p-4">
 					<div className="flex items-start justify-between gap-4">
 						<div className="space-y-1">

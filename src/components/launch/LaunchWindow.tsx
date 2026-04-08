@@ -301,10 +301,10 @@ export function LaunchWindow() {
 					</div>
 				</header>
 
-				<main className={`flex-1 px-5 pb-5 pt-2 sm:px-8 sm:pb-8 ${styles.electronNoDrag}`}>
-					<div className="mx-auto max-w-[1320px] rounded-[36px] border border-white/10 bg-[linear-gradient(180deg,rgba(19,24,33,0.98),rgba(10,12,16,0.98))] p-6 shadow-[0_60px_160px_rgba(0,0,0,0.48)] sm:p-8 xl:p-10">
+				<main className={`flex-1 px-4 pb-4 pt-1 sm:px-6 sm:pb-6 ${styles.electronNoDrag}`}>
+					<div className="mx-auto max-w-[1140px] rounded-[32px] border border-white/10 bg-[linear-gradient(180deg,rgba(19,24,33,0.98),rgba(10,12,16,0.98))] p-5 shadow-[0_50px_140px_rgba(0,0,0,0.46)] sm:p-6 xl:p-7">
 						{recording ? (
-							<div className="flex min-h-[640px] items-center justify-center px-4">
+							<div className="flex min-h-[520px] items-center justify-center px-2">
 								<div className="w-full max-w-[760px] rounded-[34px] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.06),rgba(255,255,255,0.03))] p-7 text-center shadow-[0_40px_120px_rgba(0,0,0,0.42)] sm:p-8">
 									<div className="mx-auto mb-6 flex w-fit items-center gap-2 rounded-full border border-red-400/25 bg-red-500/10 px-4 py-2 text-sm font-medium text-red-300">
 										<BsRecordCircle className="h-4 w-4 animate-pulse" />

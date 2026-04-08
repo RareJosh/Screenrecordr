@@ -1,5 +1,5 @@
 import { Languages, Minus, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer } from "react";
 import { BsPauseCircle, BsPlayCircle, BsRecordCircle } from "react-icons/bs";
 import { FaRegStopCircle } from "react-icons/fa";
 import { useI18n, useScopedT } from "@/contexts/I18nContext";
@@ -34,8 +34,6 @@ export function LaunchWindow() {
 	const { locale, setLocale } = useI18n();
 	const t = useScopedT("launch");
 	const [flowState, dispatch] = useReducer(launchFlowReducer, initialLaunchFlowState);
-	const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
-	const previewVideoRef = useRef<HTMLVideoElement>(null);
 
 	const {
 		recording,
@@ -110,78 +108,6 @@ export function LaunchWindow() {
 		return () => window.removeEventListener("focus", handleFocus);
 	}, [flowState.step, recording, refreshSelectedSource]);
 
-	useEffect(() => {
-		if (!previewVideoRef.current) return;
-		previewVideoRef.current.srcObject = previewStream;
-	}, [previewStream]);
-
-	useEffect(() => {
-		let cancelled = false;
-
-		async function loadPreviewStream() {
-			if (flowState.step !== "setup" || recording || !webcamEnabled) {
-				setPreviewStream((current) => {
-					current?.getTracks().forEach((track) => track.stop());
-					return null;
-				});
-				return;
-			}
-
-			try {
-				const stream = await navigator.mediaDevices.getUserMedia({
-					audio: false,
-					video: webcamDeviceId
-						? {
-								deviceId: { exact: webcamDeviceId },
-								width: { ideal: 1280 },
-								height: { ideal: 720 },
-								frameRate: { ideal: 30, max: 30 },
-							}
-						: {
-								width: { ideal: 1280 },
-								height: { ideal: 720 },
-								frameRate: { ideal: 30, max: 30 },
-							},
-				});
-
-				if (cancelled) {
-					stream.getTracks().forEach((track) => track.stop());
-					return;
-				}
-
-				dispatch({ type: "clear-webcam-error" });
-				setPreviewStream((current) => {
-					current?.getTracks().forEach((track) => track.stop());
-					return stream;
-				});
-			} catch (error) {
-				if (cancelled) return;
-				await setWebcamEnabled(false);
-				setPreviewStream((current) => {
-					current?.getTracks().forEach((track) => track.stop());
-					return null;
-				});
-				dispatch({
-					type: "webcam-error",
-					message:
-						error instanceof Error
-							? error.message
-							: "Screenrecordr could not start the webcam preview.",
-				});
-			}
-		}
-
-		void loadPreviewStream();
-
-		return () => {
-			cancelled = true;
-			setPreviewStream((current) => {
-				current?.getTracks().forEach((track) => track.stop());
-				return null;
-			});
-		};
-	}, [flowState.step, recording, webcamEnabled, webcamDeviceId, setWebcamEnabled]);
-
 	const openSourceSelector = async () => {
 		dispatch({ type: "clear-source-error" });
 		await window.electronAPI.openSourceSelector();
@@ -252,6 +178,15 @@ export function LaunchWindow() {
 		() => intentSummary(flowState.selectedIntent),
 		[flowState.selectedIntent],
 	);
+
+	useEffect(() => {
+		if (recording) {
+			window.electronAPI.hudOverlaySetMode("recording");
+			return;
+		}
+
+		window.electronAPI.hudOverlaySetMode(flowState.step === "setup" ? "setup" : "launcher");
+	}, [flowState.step, recording]);
 
 	return (
 		<div className="min-h-screen bg-[#08090B] text-white">
@@ -376,7 +311,6 @@ export function LaunchWindow() {
 							/>
 						) : flowState.selectedIntent ? (
 							<LaunchSetupStep
-								selectedIntent={flowState.selectedIntent}
 								selectedSource={flowState.selectedSource}
 								sourceStatus={flowState.sourceStatus}
 								sourceError={flowState.sourceError}
@@ -400,8 +334,6 @@ export function LaunchWindow() {
 								setSelectedCameraId={setSelectedCameraId}
 								isCameraDevicesLoading={isCameraDevicesLoading}
 								cameraDevicesError={cameraDevicesError}
-								previewStream={previewStream}
-								previewVideoRef={previewVideoRef}
 								onBack={() => dispatch({ type: "back-to-intents" })}
 								onOpenSourceSelector={openSourceSelector}
 								onStartRecording={handleStartRecording}

@@ -11,6 +11,47 @@ const HEADLESS = process.env["HEADLESS"] === "true";
 
 let hudOverlayWindow: BrowserWindow | null = null;
 
+type HudOverlayMode = "launcher" | "setup" | "recording";
+
+function getHudOverlayWindowLayout(mode: HudOverlayMode, workArea: Electron.Rectangle) {
+	if (mode === "setup") {
+		const width = Math.min(1080, Math.max(980, Math.floor(workArea.width * 0.7)));
+		const height = 420;
+		return {
+			width,
+			height,
+			minWidth: 980,
+			minHeight: 420,
+			x: Math.floor(workArea.x + (workArea.width - width) / 2),
+			y: Math.floor(workArea.y + (workArea.height - height) / 2),
+		};
+	}
+
+	if (mode === "recording") {
+		const width = 920;
+		const height = 380;
+		return {
+			width,
+			height,
+			minWidth: 860,
+			minHeight: 340,
+			x: Math.floor(workArea.x + (workArea.width - width) / 2),
+			y: Math.floor(workArea.y + (workArea.height - height) / 2),
+		};
+	}
+
+	const width = Math.min(1080, Math.max(980, Math.floor(workArea.width * 0.72)));
+	const height = 540;
+	return {
+		width,
+		height,
+		minWidth: 980,
+		minHeight: 520,
+		x: Math.floor(workArea.x + (workArea.width - width) / 2),
+		y: Math.floor(workArea.y + (workArea.height - height) / 2),
+	};
+}
+
 ipcMain.on("hud-overlay-hide", () => {
 	if (hudOverlayWindow && !hudOverlayWindow.isDestroyed()) {
 		hudOverlayWindow.minimize();
@@ -20,20 +61,15 @@ ipcMain.on("hud-overlay-hide", () => {
 export function createHudOverlayWindow(): BrowserWindow {
 	const primaryDisplay = screen.getPrimaryDisplay();
 	const { workArea } = primaryDisplay;
-
-	const windowWidth = Math.min(1140, Math.max(980, Math.floor(workArea.width * 0.72)));
-	const windowHeight = Math.min(740, Math.max(620, Math.floor(workArea.height * 0.68)));
-
-	const x = Math.floor(workArea.x + (workArea.width - windowWidth) / 2);
-	const y = Math.floor(workArea.y + (workArea.height - windowHeight) / 2);
+	const layout = getHudOverlayWindowLayout("launcher", workArea);
 
 	const win = new BrowserWindow({
-		width: windowWidth,
-		height: windowHeight,
-		minWidth: 960,
-		minHeight: 620,
-		x: x,
-		y: y,
+		width: layout.width,
+		height: layout.height,
+		minWidth: layout.minWidth,
+		minHeight: layout.minHeight,
+		x: layout.x,
+		y: layout.y,
 		frame: false,
 		title: "Screenrecordr",
 		transparent: false,
@@ -72,6 +108,21 @@ export function createHudOverlayWindow(): BrowserWindow {
 	}
 
 	return win;
+}
+
+export function updateHudOverlayWindowMode(window: BrowserWindow, mode: HudOverlayMode) {
+	const { workArea } = screen.getPrimaryDisplay();
+	const layout = getHudOverlayWindowLayout(mode, workArea);
+	window.setMinimumSize(layout.minWidth, layout.minHeight);
+	window.setBounds(
+		{
+			x: layout.x,
+			y: layout.y,
+			width: layout.width,
+			height: layout.height,
+		},
+		true,
+	);
 }
 
 export function createEditorWindow(): BrowserWindow {

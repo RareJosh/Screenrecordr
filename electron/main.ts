@@ -15,7 +15,12 @@ import {
 import { shouldCreateWindowOnActivate } from "../src/lib/electronStartup";
 import { mainT, setMainLocale } from "./i18n";
 import { registerIpcHandlers } from "./ipc/handlers";
-import { createEditorWindow, createHudOverlayWindow, createSourceSelectorWindow } from "./windows";
+import {
+	createEditorWindow,
+	createHudOverlayWindow,
+	createSourceSelectorWindow,
+	updateHudOverlayWindowMode,
+} from "./windows";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -371,6 +376,11 @@ app.whenReady().then(async () => {
 	// Listen for HUD overlay quit event (macOS only)
 	ipcMain.on("hud-overlay-close", () => {
 		app.quit();
+	});
+	ipcMain.on("hud-overlay-set-mode", (_, mode: "launcher" | "setup" | "recording") => {
+		if (mainWindow && !mainWindow.isDestroyed()) {
+			updateHudOverlayWindowMode(mainWindow, mode);
+		}
 	});
 	ipcMain.handle("set-locale", (_, locale: string) => {
 		setMainLocale(locale);

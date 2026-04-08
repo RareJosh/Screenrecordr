@@ -17,6 +17,7 @@ interface CursorTelemetryPoint {
 
 interface Window {
 	electronAPI: {
+		hudOverlaySetMode: (mode: "launcher" | "setup" | "recording") => void;
 		getSources: (opts: Electron.SourcesOptions) => Promise<ProcessedDesktopSource[]>;
 		switchToEditor: () => Promise<void>;
 		openSourceSelector: () => Promise<void>;

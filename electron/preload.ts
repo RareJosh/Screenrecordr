@@ -8,6 +8,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	hudOverlayClose: () => {
 		ipcRenderer.send("hud-overlay-close");
 	},
+	hudOverlaySetMode: (mode: "launcher" | "setup" | "recording") => {
+		ipcRenderer.send("hud-overlay-set-mode", mode);
+	},
 	getAssetBasePath: async () => {
 		// ask main process for the correct base path (production vs dev)
 		return await ipcRenderer.invoke("get-asset-base-path");

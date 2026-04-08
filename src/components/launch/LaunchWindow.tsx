@@ -301,7 +301,7 @@ export function LaunchWindow() {
 					</div>
 				</header>
 
-				<main className="flex-1 px-5 pb-5 pt-2 sm:px-8 sm:pb-8">
+				<main className={`flex-1 px-5 pb-5 pt-2 sm:px-8 sm:pb-8 ${styles.electronNoDrag}`}>
 					<div className="mx-auto max-w-[1320px] rounded-[36px] border border-white/10 bg-[linear-gradient(180deg,rgba(19,24,33,0.98),rgba(10,12,16,0.98))] p-6 shadow-[0_60px_160px_rgba(0,0,0,0.48)] sm:p-8 xl:p-10">
 						{recording ? (
 							<div className="flex min-h-[640px] items-center justify-center px-4">
